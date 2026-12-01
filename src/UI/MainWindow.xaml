@@ -600,7 +600,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="NH Win Debloater" FontWeight="Bold" FontSize="18" Foreground="#F8FAFC"/>
                                 <Border x:Name="BadgeVersion" CornerRadius="4" Background="#0284C7" Margin="10,2,0,2" Padding="6,1">
-                                    <TextBlock x:Name="TxtVersion" Text="v1.4.7" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock x:Name="TxtVersion" Text="v1.4.8" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                                 </Border>
                             </StackPanel>
                             <TextBlock Text="Less Bloat. Better Windows. Built for performance." FontSize="12" Foreground="#94A3B8"/>
@@ -1266,7 +1266,7 @@
                                 <Path Data="{StaticResource IconDesktopExplorer}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="3. Taskbar &amp; Explorer" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                                    <TextBlock x:Name="TxtTabShellCount" Text="10/13" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
+                                    <TextBlock x:Name="TxtTabShellCount" Text="10/15" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
                                 </Border>
                             </StackPanel>
                         </TabItem.Header>
@@ -1502,6 +1502,26 @@
                                             </StackPanel>
                                         </Border>
                                     </Grid>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <CheckBox x:Name="ChkClearStartPins" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Clear default Start Menu pinned bloat tiles (backs up start2.bin first)" IsChecked="False"/>
+                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <CheckBox x:Name="ChkHide3DObjects" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Hide legacy 3D Objects folder from This PC (Windows 10)" IsChecked="False"/>
+                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
 
                                 </StackPanel>
                             </ScrollViewer>
@@ -1653,7 +1673,7 @@
                                 <Path Data="{StaticResource IconSettingsExtras}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="5. System Extras" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                                    <TextBlock x:Name="TxtTabExtrasCount" Text="4/7" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
+                                    <TextBlock x:Name="TxtTabExtrasCount" Text="4/8" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
                                 </Border>
                             </StackPanel>
                         </TabItem.Header>
@@ -1803,6 +1823,16 @@
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkDisableSpotlight" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Disable Windows Spotlight backgrounds &amp; Action Center suggestions" IsChecked="False"/>
+                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <CheckBox x:Name="ChkEdgeAds" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Disable Microsoft Edge newsfeed, shopping &amp; sidebar promo suggestions" IsChecked="False"/>
                                         <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>

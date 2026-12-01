@@ -209,6 +209,8 @@ function Show-DebloaterWindow {
     $chkAlignLeft = $window.FindName("ChkAlignLeft")
     $chkHideOneDriveNav = $window.FindName("ChkHideOneDriveNav")
     $chkHideGalleryNav = $window.FindName("ChkHideGalleryNav")
+    $chkClearStartPins = $window.FindName("ChkClearStartPins")
+    $chkHide3DObjects = $window.FindName("ChkHide3DObjects")
     $chkSearchHighlights = $window.FindName("ChkSearchHighlights")
     $chkStartRecommended = $window.FindName("ChkStartRecommended")
     $chkCompactExplorer = $window.FindName("ChkCompactExplorer")
@@ -248,6 +250,7 @@ function Show-DebloaterWindow {
     $chkStorageSense = $window.FindName("ChkStorageSense")
     $chkSettingsHome = $window.FindName("ChkSettingsHome")
     $chkDisableSpotlight = $window.FindName("ChkDisableSpotlight")
+    $chkEdgeAds = $window.FindName("ChkEdgeAds")
 
     # Tab 6: AI Integration (Dedicated Suite)
     $toggleAIPresets = $window.FindName("ToggleAIPresets")
@@ -762,9 +765,9 @@ function Show-DebloaterWindow {
         if ($txtTabPrivacyCount) { $txtTabPrivacyCount.Text = "$privChecked/5" }
 
         $shellChecked = 0
-        @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) |
+        @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) |
             ForEach-Object { if ($_ -and $_.IsChecked) { $shellChecked++ } }
-        if ($txtTabShellCount) { $txtTabShellCount.Text = "$shellChecked/15" }
+        if ($txtTabShellCount) { $txtTabShellCount.Text = "$shellChecked/17" }
 
         $gamingChecked = 0
         @($chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks) |
@@ -772,7 +775,7 @@ function Show-DebloaterWindow {
         if ($txtTabGamingCount) { $txtTabGamingCount.Text = "$gamingChecked/4" }
 
         $extrasChecked = 0
-        $extrasAll = @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight)
+        $extrasAll = @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds)
         $extrasAll | ForEach-Object { if ($_ -and $_.IsChecked) { $extrasChecked++ } }
         if ($txtTabExtrasCount) { $txtTabExtrasCount.Text = "$extrasChecked/$($extrasAll.Count)" }
 
@@ -799,6 +802,8 @@ function Show-DebloaterWindow {
             AlignLeft           = [bool]($chkAlignLeft -and $chkAlignLeft.IsChecked)
             HideOneDriveNav     = [bool]($chkHideOneDriveNav -and $chkHideOneDriveNav.IsChecked)
             HideGalleryNav      = [bool]($chkHideGalleryNav -and $chkHideGalleryNav.IsChecked)
+            ClearStartPins      = [bool]($chkClearStartPins -and $chkClearStartPins.IsChecked)
+            Hide3DObjects       = [bool]($chkHide3DObjects -and $chkHide3DObjects.IsChecked)
             SearchHighlights    = [bool]($chkSearchHighlights -and $chkSearchHighlights.IsChecked)
             StartRecommended    = [bool]($chkStartRecommended -and $chkStartRecommended.IsChecked)
             CompactExplorer     = [bool]($chkCompactExplorer -and $chkCompactExplorer.IsChecked)
@@ -815,6 +820,7 @@ function Show-DebloaterWindow {
             StorageSense        = [bool]($chkStorageSense -and $chkStorageSense.IsChecked)
             SettingsHome        = [bool]($chkSettingsHome -and $chkSettingsHome.IsChecked)
             DisableSpotlight    = [bool]($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked)
+            EdgeAds             = [bool]($chkEdgeAds -and $chkEdgeAds.IsChecked)
             CopilotPolicy       = [bool]($chkCopilotPolicy -and $chkCopilotPolicy.IsChecked)
             CopilotAppx         = [bool]($chkCopilotAppx -and $chkCopilotAppx.IsChecked)
             RecallAI            = [bool]($chkRecallAI -and $chkRecallAI.IsChecked)
@@ -1299,9 +1305,9 @@ function Show-DebloaterWindow {
     # 12. Wire All Tweak Checkboxes to Live Impact & Counter Evaluator
     $allTweakCheckboxes = @(
         $chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp,
-        $chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout,
+        $chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout,
         $chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks,
-        $chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight,
+        $chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds,
         $chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI
     )
     foreach ($chk in $allTweakCheckboxes) {
@@ -1472,7 +1478,7 @@ function Show-DebloaterWindow {
         $btnShellSelectAll.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             @($chkShellClean, $chkShellPowerUser, $chkShellTaskbar) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
+            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
             & $updateLiveImpactSummary
             & $updateShellDropdownHeader
         })
@@ -1481,7 +1487,7 @@ function Show-DebloaterWindow {
         $btnShellClear.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             @($chkShellClean, $chkShellPowerUser, $chkShellTaskbar) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
+            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
             & $updateLiveImpactSummary
             & $updateShellDropdownHeader
         })
@@ -1489,7 +1495,7 @@ function Show-DebloaterWindow {
     if ($btnSelectAllShell) {
         $btnSelectAllShell.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
+            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
             & $syncShellDropdownFromTweaks
             & $updateLiveImpactSummary
         })
@@ -1497,12 +1503,12 @@ function Show-DebloaterWindow {
     if ($btnDeselectAllShell) {
         $btnDeselectAllShell.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
+            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
             & $syncShellDropdownFromTweaks
             & $updateLiveImpactSummary
         })
     }
-    @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object {
+    @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object {
         if ($_) { $_.Add_Click({ & $syncShellDropdownFromTweaks }) }
     }
 
@@ -1659,7 +1665,7 @@ function Show-DebloaterWindow {
         $btnExtrasSelectAll.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             @($chkExtrasPromos, $chkExtrasDesktop, $chkExtrasAccessibility, $chkExtrasPower) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
             & $updateLiveImpactSummary
             & $updateExtrasDropdownHeader
         })
@@ -1668,7 +1674,7 @@ function Show-DebloaterWindow {
         $btnExtrasClear.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             @($chkExtrasPromos, $chkExtrasDesktop, $chkExtrasAccessibility, $chkExtrasPower) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
             & $updateLiveImpactSummary
             & $updateExtrasDropdownHeader
         })
@@ -1676,7 +1682,7 @@ function Show-DebloaterWindow {
     if ($btnSelectAllExtras) {
         $btnSelectAllExtras.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
             & $syncExtrasDropdownFromTweaks
             & $updateLiveImpactSummary
         })
@@ -1684,12 +1690,12 @@ function Show-DebloaterWindow {
     if ($btnDeselectAllExtras) {
         $btnDeselectAllExtras.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
             & $syncExtrasDropdownFromTweaks
             & $updateLiveImpactSummary
         })
     }
-    @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight) | ForEach-Object {
+    @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object {
         if ($_) { $_.Add_Click({ & $syncExtrasDropdownFromTweaks; & $updateLiveImpactSummary }) }
     }
 
@@ -1809,6 +1815,8 @@ function Show-DebloaterWindow {
         if ($chkMultitasking -and $chkMultitasking.IsChecked) { $logBuilder.AppendLine("WhatIf: Snap Assist suggestions and Alt+Tab tab clutter would be disabled.") | Out-Null }
         if ($chkSnapFlyout -and $chkSnapFlyout.IsChecked) { $logBuilder.AppendLine("WhatIf: Snap Assist suggestions flyout would be disabled.") | Out-Null }
         if ($chkHideGalleryNav -and $chkHideGalleryNav.IsChecked) { $logBuilder.AppendLine("WhatIf: Gallery hidden from File Explorer navigation pane.") | Out-Null }
+        if ($chkClearStartPins -and $chkClearStartPins.IsChecked) { $logBuilder.AppendLine("WhatIf: Default Start Menu pinned bloat tiles would be cleared (with start2.bin backup).") | Out-Null }
+        if ($chkHide3DObjects -and $chkHide3DObjects.IsChecked) { $logBuilder.AppendLine("WhatIf: Legacy 3D Objects folder would be hidden from This PC.") | Out-Null }
         if ($chkGameDVR -and $chkGameDVR.IsChecked) { $logBuilder.AppendLine("WhatIf: Game DVR background recording & Xbox Game Bar would be disabled.") | Out-Null }
         if ($chkDeliveryOpt -and $chkDeliveryOpt.IsChecked) { $logBuilder.AppendLine("WhatIf: Delivery Optimization P2P updates would be disabled.") | Out-Null }
         if ($chkEdgeBackground -and $chkEdgeBackground.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Edge background processes and Startup Boost would be disabled.") | Out-Null }
@@ -1816,6 +1824,7 @@ function Show-DebloaterWindow {
         if ($chkConsumerFeatures -and $chkConsumerFeatures.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows consumer features and promo preinstalls would be blocked.") | Out-Null }
         if ($chkSettingsHome -and $chkSettingsHome.IsChecked) { $logBuilder.AppendLine("WhatIf: Settings home page recommendations and 365 ads would be disabled.") | Out-Null }
         if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows Spotlight backgrounds and Action Center suggestions would be disabled.") | Out-Null }
+        if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Edge newsfeed, shopping assistant, and sidebar promos would be disabled.") | Out-Null }
         if ($chkMousePrecision -and $chkMousePrecision.IsChecked) { $logBuilder.AppendLine("WhatIf: Mouse pointer acceleration would be disabled (1:1 precision).") | Out-Null }
         if ($chkStickyKeys -and $chkStickyKeys.IsChecked) { $logBuilder.AppendLine("WhatIf: Sticky Keys 5x Shift shortcut prompt would be disabled.") | Out-Null }
         if ($chkStorageSense -and $chkStorageSense.IsChecked) { $logBuilder.AppendLine("WhatIf: Storage Sense automatic deletion policy would be disabled.") | Out-Null }
@@ -2134,6 +2143,8 @@ function Show-DebloaterWindow {
         if ($chkAlignLeft.IsChecked) { Set-ShellSetting -SettingId "TaskbarAlignLeft" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.TaskbarAlignLeft" "Shell" "TaskbarAlignLeft [$targetScope]" "Default" "Left" "Success" $true $true; & $appendLog "Taskbar aligned to left." }
         if ($chkHideOneDriveNav.IsChecked) { Set-ShellSetting -SettingId "HideOneDriveNav" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideOneDriveNav" "Shell" "HideOneDriveNav [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "OneDrive hidden from Explorer navigation pane." }
         if ($chkHideGalleryNav.IsChecked) { Set-ShellSetting -SettingId "HideGalleryNav" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideGalleryNav" "Shell" "HideGalleryNav [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Gallery hidden from Explorer navigation pane." }
+        if ($chkClearStartPins -and $chkClearStartPins.IsChecked) { Clear-StartMenuCloudStubs -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ClearStartPins" "Shell" "ClearStartPins [$targetScope]" "Default" "Cleared" "Success" $true $true; & $appendLog "Default Start Menu pinned bloat tiles cleared (backup preserved)." }
+        if ($chkHide3DObjects -and $chkHide3DObjects.IsChecked) { Set-ShellSetting -SettingId "Hide3DObjects" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.Hide3DObjects" "Shell" "Hide3DObjects [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Legacy 3D Objects folder hidden from This PC." }
         if ($chkSearchHighlights.IsChecked) { Set-ShellSetting -SettingId "HideSearchHighlights" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideSearchHighlights" "Shell" "HideSearchHighlights [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Taskbar search highlights disabled." }
         if ($chkStartRecommended.IsChecked) { Set-StartMenuRecommendedTweak -HideRecommended $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.StartMenuRecommended" "Shell" "StartMenuRecommended [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Start Menu Recommended clutter hidden." }
         if ($chkCompactExplorer.IsChecked) { Set-ShellSetting -SettingId "ShowCompactExplorer" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ShowCompactExplorer" "Shell" "ShowCompactExplorer [$targetScope]" "Default" "Enabled" "Success" $true $true; & $appendLog "File Explorer compact view enabled." }
@@ -2156,6 +2167,7 @@ function Show-DebloaterWindow {
         if ($chkStorageSense.IsChecked) { Set-StorageSenseTweak -DisableStorageSense $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.StorageSense" "Extras" "StorageSense [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Storage Sense automatic deletion disabled." }
         if ($chkSettingsHome.IsChecked) { Set-SettingsHomeTweak -DisableHomeRecommendations $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.SettingsHome" "Extras" "SettingsHome [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Settings home page recommendations & 365 ads disabled." }
         if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { Set-WindowsSpotlightTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.DisableSpotlight" "Extras" "DisableSpotlight [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Windows Spotlight backgrounds & Action Center suggestions disabled." }
+        if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { Set-EdgeAdsTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.EdgeAds" "Extras" "EdgeAds [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Microsoft Edge newsfeed, shopping & sidebar promos disabled." }
         $progExecution.Value = 80
 
         # 7. AI Integration Suite
@@ -2347,6 +2359,9 @@ function Show-DebloaterWindow {
                     if ($chkLockScreenAds) { $chkLockScreenAds.IsChecked = $true }
                     if ($chkSettingsHome) { $chkSettingsHome.IsChecked = $true }
                     if ($chkDisableSpotlight) { $chkDisableSpotlight.IsChecked = $false }
+                    if ($chkEdgeAds) { $chkEdgeAds.IsChecked = $false }
+                    if ($chkClearStartPins) { $chkClearStartPins.IsChecked = $false }
+                    if ($chkHide3DObjects) { $chkHide3DObjects.IsChecked = $false }
 
                     if ($chkCopilotPolicy) { $chkCopilotPolicy.IsChecked = $true }
                     if ($chkCopilotAppx) { $chkCopilotAppx.IsChecked = $false }
@@ -2458,6 +2473,8 @@ function Show-DebloaterWindow {
                 AlignLeft           = [bool]($chkAlignLeft -and $chkAlignLeft.IsChecked)
                 HideOneDriveNav     = [bool]($chkHideOneDriveNav -and $chkHideOneDriveNav.IsChecked)
                 HideGalleryNav      = [bool]($chkHideGalleryNav -and $chkHideGalleryNav.IsChecked)
+                ClearStartPins      = [bool]($chkClearStartPins -and $chkClearStartPins.IsChecked)
+                Hide3DObjects       = [bool]($chkHide3DObjects -and $chkHide3DObjects.IsChecked)
                 SearchHighlights    = [bool]($chkSearchHighlights -and $chkSearchHighlights.IsChecked)
                 StartRecommended    = [bool]($chkStartRecommended -and $chkStartRecommended.IsChecked)
                 CompactExplorer     = [bool]($chkCompactExplorer -and $chkCompactExplorer.IsChecked)
@@ -2474,6 +2491,7 @@ function Show-DebloaterWindow {
                 StorageSense        = [bool]($chkStorageSense -and $chkStorageSense.IsChecked)
                 SettingsHome        = [bool]($chkSettingsHome -and $chkSettingsHome.IsChecked)
                 DisableSpotlight    = [bool]($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked)
+                EdgeAds             = [bool]($chkEdgeAds -and $chkEdgeAds.IsChecked)
                 CopilotPolicy       = [bool]($chkCopilotPolicy -and $chkCopilotPolicy.IsChecked)
                 CopilotAppx         = [bool]($chkCopilotAppx -and $chkCopilotAppx.IsChecked)
                 RecallAI            = [bool]($chkRecallAI -and $chkRecallAI.IsChecked)
@@ -2540,6 +2558,8 @@ function Show-DebloaterWindow {
                         if ($chkAlignLeft -and $t.ContainsKey("AlignLeft")) { $chkAlignLeft.IsChecked = [bool]$t["AlignLeft"] }
                         if ($chkHideOneDriveNav -and $t.ContainsKey("HideOneDriveNav")) { $chkHideOneDriveNav.IsChecked = [bool]$t["HideOneDriveNav"] }
                         if ($chkHideGalleryNav -and $t.ContainsKey("HideGalleryNav")) { $chkHideGalleryNav.IsChecked = [bool]$t["HideGalleryNav"] }
+                        if ($chkClearStartPins -and $t.ContainsKey("ClearStartPins")) { $chkClearStartPins.IsChecked = [bool]$t["ClearStartPins"] }
+                        if ($chkHide3DObjects -and $t.ContainsKey("Hide3DObjects")) { $chkHide3DObjects.IsChecked = [bool]$t["Hide3DObjects"] }
                         if ($chkSearchHighlights -and $t.ContainsKey("SearchHighlights")) { $chkSearchHighlights.IsChecked = [bool]$t["SearchHighlights"] }
                         if ($chkStartRecommended -and $t.ContainsKey("StartRecommended")) { $chkStartRecommended.IsChecked = [bool]$t["StartRecommended"] }
                         if ($chkCompactExplorer -and $t.ContainsKey("CompactExplorer")) { $chkCompactExplorer.IsChecked = [bool]$t["CompactExplorer"] }
@@ -2556,6 +2576,7 @@ function Show-DebloaterWindow {
                         if ($chkStorageSense -and $t.ContainsKey("StorageSense")) { $chkStorageSense.IsChecked = [bool]$t["StorageSense"] }
                         if ($chkSettingsHome -and $t.ContainsKey("SettingsHome")) { $chkSettingsHome.IsChecked = [bool]$t["SettingsHome"] }
                         if ($chkDisableSpotlight -and $t.ContainsKey("DisableSpotlight")) { $chkDisableSpotlight.IsChecked = [bool]$t["DisableSpotlight"] }
+                        if ($chkEdgeAds -and $t.ContainsKey("EdgeAds")) { $chkEdgeAds.IsChecked = [bool]$t["EdgeAds"] }
                         if ($chkCopilotPolicy -and $t.ContainsKey("CopilotPolicy")) { $chkCopilotPolicy.IsChecked = [bool]$t["CopilotPolicy"] }
                         if ($chkCopilotAppx -and $t.ContainsKey("CopilotAppx")) { $chkCopilotAppx.IsChecked = [bool]$t["CopilotAppx"] }
                         if ($chkRecallAI -and $t.ContainsKey("RecallAI")) { $chkRecallAI.IsChecked = [bool]$t["RecallAI"] }

@@ -161,7 +161,7 @@ function Set-ShellSetting {
     [OutputType([PSCustomObject[]])]
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet("TaskbarAlignLeft", "TaskbarAlignCenter", "HideSearch", "ShowSearchIcon", "ShowSearchBox", "HideWidgets", "HideChat", "HideTaskView", "EnableEndTask", "ShowFileExtensions", "ShowHiddenFiles", "ExplorerToThisPC", "HideOneDriveNav", "HideGalleryNav", "HideSearchHighlights", "ShowCompactExplorer", "DisableSnapFlyout")]
+        [ValidateSet("TaskbarAlignLeft", "TaskbarAlignCenter", "HideSearch", "ShowSearchIcon", "ShowSearchBox", "HideWidgets", "HideChat", "HideTaskView", "EnableEndTask", "ShowFileExtensions", "ShowHiddenFiles", "ExplorerToThisPC", "HideOneDriveNav", "HideGalleryNav", "HideSearchHighlights", "ShowCompactExplorer", "DisableSnapFlyout", "Hide3DObjects")]
         [string]$SettingId
     )
 
@@ -236,6 +236,23 @@ function Set-ShellSetting {
         }
         "DisableSnapFlyout" {
             $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "EnableSnapAssistFlyout" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        }
+        "Hide3DObjects" {
+            $obj3dPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}"
+            if ($env:NH_DEBLOAT_TARGET_SCOPE -eq "CurrentUser") {
+                $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Skipped (CurrentUser scope)" })
+            } elseif ($PSCmdlet.ShouldProcess("Registry Key: $obj3dPath", "Hide 3D Objects Folder")) {
+                try {
+                    if (Test-Path $obj3dPath) {
+                        Remove-Item -Path $obj3dPath -Recurse -Force -ErrorAction Stop
+                    }
+                    $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Success" })
+                } catch {
+                    $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Error: $($_.Exception.Message)" })
+                }
+            } else {
+                $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Preview" })
+            }
         }
     }
 

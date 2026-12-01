@@ -9,6 +9,16 @@ The project follows a **progressive semantic minor versioning format**:
 
 ---
 
+## [1.4.8] - 2026-12-01
+
+### Optional Start Pins, 3D Objects & Edge Ads Toggles
+- **Optional Shell & Edge Promo Controls (`MainWindow.xaml`, `AppController.ps1`, `ShellCustomization.psm1`, `SystemTweaks.psm1`):**
+  - Added `ChkClearStartPins` (unchecked by default) in `3. Taskbar & Explorer` wired to `Clear-StartMenuCloudStubs` (with `start2.bin` backup).
+  - Added `ChkHide3DObjects` (unchecked by default) in `3. Taskbar & Explorer` wired to `Set-ShellSetting -SettingId "Hide3DObjects"` (with `CurrentUser` `HKLM` guard).
+  - Added `ChkEdgeAds` (unchecked by default) in `5. System Extras` wired to `Set-EdgeAdsTweak` (`HubsSidebarEnabled`, `NewTabPageContentEnabled`, `EdgeShoppingAssistantEnabled`, `ShowRecommendationsEnabled`, `PersonalizationReportingEnabled`).
+
+---
+
 ## [1.4.7] - 2026-12-01
 
 ### Fast Cached WinGet Lookup & Multi-Method Removal Fallback
