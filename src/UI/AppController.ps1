@@ -2185,22 +2185,34 @@ function Show-DebloaterWindow {
 
         if ($appsToRemove.Count -gt 0) {
             & $appendLog "Removing $($appsToRemove.Count) selected bloatware packages (Scope: $targetScope)..." "INFO"
-            $txtProgressStatus.Text = "Removing selected packages..."
-            $remResults = Remove-DebloatApp -AppIdList $appsToRemove.ToArray() -TargetScope $targetScope -PresetsPath $presetsPath -WhatIf:$isDryRun
-            foreach ($res in $remResults) {
-                $totalOps++
-                if ($res.Status -eq "Success" -or $res.Status -eq "Warning" -or $res.Status -eq "Preview") {
-                    $successOps++
-                    & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "Installed" "Removed" "Success" $true $true
-                    & $appendLog "Removed package: $($res.AppId)" "SUCCESS"
-                } elseif ($res.Status -eq "SkippedProtected") {
-                    $skippedOps++
-                    & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "Protected" "Skipped" "Skipped" $true $false
-                    & $appendLog "Protected package skipped: $($res.AppId)" "WARN"
-                } else {
-                    $skippedOps++
-                    & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "NotInstalled" "Skipped" "Skipped" $true $false
-                    & $appendLog "Package not found on system: $($res.AppId)" "INFO"
+            if (-not $isDryRun) {
+                $txtProgressStatus.Text = "Indexing installed WinGet packages..."
+                [System.Windows.Forms.Application]::DoEvents()
+                $null = Get-InstalledWingetIdSet -Refresh
+            }
+            foreach ($targetAppId in $appsToRemove) {
+                $txtProgressStatus.Text = "Removing $targetAppId..."
+                [System.Windows.Forms.Application]::DoEvents()
+                $remResults = Remove-DebloatApp -AppIdList @($targetAppId) -TargetScope $targetScope -PresetsPath $presetsPath -WhatIf:$isDryRun
+                foreach ($res in $remResults) {
+                    $totalOps++
+                    if ($res.Status -eq "Success" -or $res.Status -eq "Warning" -or $res.Status -eq "Preview") {
+                        $successOps++
+                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "Installed" "Removed" "Success" $true $true
+                        & $appendLog "Removed package: $($res.AppId)" "SUCCESS"
+                    } elseif ($res.Status -eq "SkippedProtected") {
+                        $skippedOps++
+                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "Protected" "Skipped" "Skipped" $true $false
+                        & $appendLog "Protected package skipped: $($res.AppId)" "WARN"
+                    } elseif ($res.Status -eq "SkippedOSProtected") {
+                        $skippedOps++
+                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "OSProtected" "Skipped" "Skipped" $true $false
+                        & $appendLog "Skipped / Protected by Windows OS: $($res.AppId)" "WARN"
+                    } else {
+                        $skippedOps++
+                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "NotInstalled" "Skipped" "Skipped" $true $false
+                        & $appendLog "Package not found on system: $($res.AppId)" "INFO"
+                    }
                 }
             }
         }

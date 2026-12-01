@@ -362,10 +362,65 @@ function Get-OneDriveInstallInfo {
     }
 }
 
+$script:CachedWingetIds = $null
+$script:CachedWingetRaw = ""
+
+function Get-InstalledWingetIdSet {
+    <#
+        .SYNOPSIS
+            Runs 'winget list' once and caches installed package IDs in a HashSet for <1ms lookups.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Generic.HashSet[string]])]
+    param(
+        [switch]$Refresh
+    )
+
+    if (-not $Refresh -and $null -ne $script:CachedWingetIds) {
+        return $script:CachedWingetIds
+    }
+
+    $idSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $wingetCmd = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if (-not $wingetCmd) {
+        $script:CachedWingetIds = $idSet
+        $script:CachedWingetRaw = ""
+        return $script:CachedWingetIds
+    }
+
+    $tmpOut = [System.IO.Path]::GetTempFileName()
+    $tmpErr = [System.IO.Path]::GetTempFileName()
+    try {
+        $proc = Start-Process -FilePath "winget.exe" -ArgumentList "list --accept-source-agreements --disable-interactivity" -WindowStyle Hidden -RedirectStandardOutput $tmpOut -RedirectStandardError $tmpErr -PassThru -ErrorAction SilentlyContinue
+        if ($proc -and $proc.WaitForExit(25000)) {
+            $raw = Get-Content -Path $tmpOut -Raw -ErrorAction SilentlyContinue
+            $script:CachedWingetRaw = if ($raw) { $raw } else { "" }
+            if ($raw) {
+                foreach ($line in ($raw -split "`r?`n")) {
+                    if ($line -match '\s([A-Za-z0-9][A-Za-z0-9\._-]+\.[A-Za-z0-9\._-]+|XP9[A-Z0-9]+|9[A-Z0-9]{11})\s') {
+                        [void]$idSet.Add($Matches[1])
+                    }
+                }
+            }
+        } elseif ($proc) {
+            try { $proc.Kill() } catch {}
+        }
+    }
+    catch {
+        Write-Verbose "WinGet batch list failed: $($_.Exception.Message)"
+    }
+    finally {
+        Remove-Item -Path $tmpOut, $tmpErr -Force -ErrorAction SilentlyContinue
+    }
+
+    $script:CachedWingetIds = $idSet
+    return $script:CachedWingetIds
+}
+
 function Invoke-WingetUninstallRetry {
     <#
         .SYNOPSIS
-            Executes a silent winget uninstall fallback for stubborn Store/WinGet packages.
+            Executes a silent winget uninstall fallback using the cached WinGet ID lookup.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -377,24 +432,18 @@ function Invoke-WingetUninstallRetry {
     $wingetCmd = Get-Command "winget.exe" -ErrorAction SilentlyContinue
     if (-not $wingetCmd) { return $false }
 
+    $cachedIds = Get-InstalledWingetIdSet
+    $inCache = $cachedIds.Contains($PackageId)
+    if (-not $inCache -and -not [string]::IsNullOrWhiteSpace($script:CachedWingetRaw)) {
+        $inCache = ($script:CachedWingetRaw -match "(?i)(?:^|\s)$([regex]::Escape($PackageId))(?:\s|$)")
+    }
+    if (-not $inCache) {
+        return $false
+    }
+
     $tmpOut = [System.IO.Path]::GetTempFileName()
     $tmpErr = [System.IO.Path]::GetTempFileName()
     try {
-        $listArgs = "list --id $PackageId -e --accept-source-agreements --disable-interactivity"
-        $listProc = Start-Process -FilePath "winget.exe" -ArgumentList $listArgs -WindowStyle Hidden -RedirectStandardOutput $tmpOut -RedirectStandardError $tmpErr -PassThru -ErrorAction SilentlyContinue
-        if ($listProc) {
-            if (-not $listProc.WaitForExit(15000)) {
-                try { $listProc.Kill() } catch {}
-                return $false
-            }
-            $listOut = Get-Content -Path $tmpOut -Raw -ErrorAction SilentlyContinue
-            if ($listProc.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($listOut) -or $listOut -notmatch [regex]::Escape($PackageId)) {
-                return $false
-            }
-        } else {
-            return $false
-        }
-
         $wgArgs = "uninstall --id $PackageId --exact --silent --accept-source-agreements --disable-interactivity"
         $wgProc = Start-Process -FilePath "winget.exe" -ArgumentList $wgArgs -WindowStyle Hidden -RedirectStandardOutput $tmpOut -RedirectStandardError $tmpErr -PassThru -ErrorAction SilentlyContinue
         if ($wgProc) {
@@ -794,6 +843,7 @@ function Remove-DebloatApp {
             if ($PSCmdlet.ShouldProcess("Package: $appId (Scope: $TargetScope)", "Remove via Scope-Separated Pipeline")) {
                 $removed = $false
                 $errorMessage = $null
+                $isOsProtectedError = $false
                 $deprovFamilies = [System.Collections.Generic.List[string]]::new()
 
                 $isOneDrive = ($appId -eq "Microsoft.OneDrive" -or $appId -eq "Microsoft.OneDriveSync")
@@ -870,12 +920,55 @@ function Remove-DebloatApp {
                             }
                         }
                         catch {
-                            $errorMessage = if ($null -eq $errorMessage) { "Installed removal error: $($_.Exception.Message)" } else { "$errorMessage | Installed removal error: $($_.Exception.Message)" }
+                            $msg = $_.Exception.Message
+                            if ($msg -match '0x80073CFA|part of Windows|cannot be uninstalled') { $isOsProtectedError = $true }
+                            $errorMessage = if ($null -eq $errorMessage) { "Installed removal error: $msg" } else { "$errorMessage | Installed removal error: $msg" }
                         }
                     }
                 }
 
-                if ($removed -and $doProvisioned) {
+                # Fallback chain for stubborn packages (DISM provisioned, cached WinGet, Deprovisioned EOL key)
+                $stillInstalled = $false
+                foreach ($targetId in $candidateIds) {
+                    $appxPattern = if ($targetId -eq "Microsoft.Copilot") { "*Copilot*" } else { "*$targetId*" }
+                    $remCheck = @(if ($useAllUsersFlag) {
+                        Get-AppxPackage -Name $appxPattern -AllUsers -ErrorAction SilentlyContinue
+                    } else {
+                        Get-AppxPackage -Name $appxPattern -ErrorAction SilentlyContinue
+                    }) | Where-Object { -not (Test-IsProtectedApp -AppId $_.Name -PresetsPath $PresetsPath) }
+                    if ($remCheck.Count -gt 0) {
+                        $stillInstalled = $true
+                        foreach ($rk in $remCheck) {
+                            if ($rk.PackageFamilyName -and -not $deprovFamilies.Contains($rk.PackageFamilyName)) {
+                                $deprovFamilies.Add($rk.PackageFamilyName)
+                            }
+                        }
+                    }
+                }
+
+                if ($stillInstalled -and $doProvisioned) {
+                    $tmpDismOut = [System.IO.Path]::GetTempFileName()
+                    $tmpDismErr = [System.IO.Path]::GetTempFileName()
+                    try {
+                        foreach ($targetId in $candidateIds) {
+                            $appxPattern = if ($targetId -eq "Microsoft.Copilot") { "*Copilot*" } else { "*$targetId*" }
+                            $provRem = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
+                                Where-Object { $_.DisplayName -eq $targetId -or $_.PackageName -like $appxPattern }
+                            foreach ($pr in $provRem) {
+                                if ($isCopilot -and (Test-IsProtectedApp -AppId $pr.DisplayName -PresetsPath $PresetsPath)) { continue }
+                                $dismProc = Start-Process -FilePath "dism.exe" -ArgumentList "/Online /Remove-ProvisionedAppxPackage /PackageName:$($pr.PackageName)" -WindowStyle Hidden -RedirectStandardOutput $tmpDismOut -RedirectStandardError $tmpDismErr -PassThru -ErrorAction SilentlyContinue
+                                if ($dismProc) {
+                                    if ($dismProc.WaitForExit(30000) -and $dismProc.ExitCode -eq 0) { $removed = $true }
+                                    elseif (-not $dismProc.HasExited) { try { $dismProc.Kill() } catch {} }
+                                }
+                            }
+                        }
+                    } finally {
+                        Remove-Item -Path $tmpDismOut, $tmpDismErr -Force -ErrorAction SilentlyContinue
+                    }
+                }
+
+                if (($removed -or $stillInstalled) -and $doProvisioned) {
                     foreach ($familyName in $deprovFamilies) {
                         Register-DeprovisionedAppxKey -PackageFamilyName $familyName | Out-Null
                     }
@@ -910,15 +1003,20 @@ function Remove-DebloatApp {
                         } catch {}
                     }
                 }
-                else {
+                elseif ($stillInstalled) {
                     foreach ($targetId in $candidateIds) {
-                        if ($targetId -match '^XP9[A-Z0-9]+$' -or $targetId -match '^9[A-Z0-9]{11}$') {
-                            if (Invoke-WingetUninstallRetry -PackageId $targetId) { $removed = $true }
-                        }
+                        if (Invoke-WingetUninstallRetry -PackageId $targetId) { $removed = $true }
                     }
                 }
 
-                if ($removed -and ($null -eq $errorMessage)) {
+                if ($isOsProtectedError -and -not $removed) {
+                    [PSCustomObject]@{
+                        AppId   = $appId
+                        Status  = "SkippedOSProtected"
+                        Message = "Skipped / Protected by Windows OS ($errorMessage)."
+                    }
+                }
+                elseif ($removed -and ($null -eq $errorMessage)) {
                     [PSCustomObject]@{
                         AppId   = $appId
                         Status  = "Success"
@@ -1240,4 +1338,4 @@ function Format-AppDisplayName {
     return $name
 }
 
-Export-ModuleMember -Function Get-ProtectedApp, Test-IsProtectedApp, Test-IsCoreSystemFramework, Get-AppPackageClassification, Test-HasProtectedDependent, Get-PackageRemovalMetadata, Format-AppDisplayName, Get-OneDriveInstallInfo, Invoke-WingetUninstallRetry, Register-DeprovisionedAppxKey, Get-DebloatPreset, Get-InstalledDebloatApp, Remove-DebloatApp, Restore-DefaultApp, Export-DebloatProfile, Import-DebloatProfile, Install-CommonWindowsApp
+Export-ModuleMember -Function Get-ProtectedApp, Test-IsProtectedApp, Test-IsCoreSystemFramework, Get-AppPackageClassification, Test-HasProtectedDependent, Get-PackageRemovalMetadata, Format-AppDisplayName, Get-OneDriveInstallInfo, Get-InstalledWingetIdSet, Invoke-WingetUninstallRetry, Register-DeprovisionedAppxKey, Get-DebloatPreset, Get-InstalledDebloatApp, Remove-DebloatApp, Restore-DefaultApp, Export-DebloatProfile, Import-DebloatProfile, Install-CommonWindowsApp

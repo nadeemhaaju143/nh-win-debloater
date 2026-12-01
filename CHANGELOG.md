@@ -9,6 +9,18 @@ The project follows a **progressive semantic minor versioning format**:
 
 ---
 
+## [1.4.7] - 2026-12-01
+
+### Fast Cached WinGet Lookup & Multi-Method Removal Fallback
+- **Single-Pass Cached WinGet Lookup (`AppManager.psm1`, `AppController.ps1`):**
+  - Added `Get-InstalledWingetIdSet` to run `winget.exe list --accept-source-agreements --disable-interactivity` once at the start of the app-removal phase and cache installed IDs in a `HashSet`, skipping absent packages in `<1ms`.
+  - Updated Stage 4 app removal to process packages with per-app `$txtProgressStatus.Text` (`Removing <AppId>...`) and `DoEvents()` pumping.
+- **Multi-Method Fallback & Graceful OS-Protected Skip (`AppManager.psm1`):**
+  - Added automatic fallback chain when a selected package remains installed after standard `Remove-AppxPackage` / `Remove-AppxProvisionedPackage`: hidden `dism.exe /Online /Remove-ProvisionedAppxPackage`, cached WinGet uninstall, and `Deprovisioned` registry key registration.
+  - Caught Windows inbox protection (`0x80073CFA` / `"part of Windows"`) cleanly as `SkippedOSProtected` (`Skipped / Protected by Windows OS`) without failing the pipeline.
+
+---
+
 ## [1.4.6] - 2026-11-29
 
 ### Non-Blocking Stage 4 Pipeline & WinGet Guard
