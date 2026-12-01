@@ -251,6 +251,7 @@ function Show-DebloaterWindow {
     $chkSettingsHome = $window.FindName("ChkSettingsHome")
     $chkDisableSpotlight = $window.FindName("ChkDisableSpotlight")
     $chkEdgeAds = $window.FindName("ChkEdgeAds")
+    $chkBackgroundApps = $window.FindName("ChkBackgroundApps")
 
     # Tab 6: AI Integration (Dedicated Suite)
     $toggleAIPresets = $window.FindName("ToggleAIPresets")
@@ -775,7 +776,7 @@ function Show-DebloaterWindow {
         if ($txtTabGamingCount) { $txtTabGamingCount.Text = "$gamingChecked/4" }
 
         $extrasChecked = 0
-        $extrasAll = @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds)
+        $extrasAll = @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps)
         $extrasAll | ForEach-Object { if ($_ -and $_.IsChecked) { $extrasChecked++ } }
         if ($txtTabExtrasCount) { $txtTabExtrasCount.Text = "$extrasChecked/$($extrasAll.Count)" }
 
@@ -821,6 +822,7 @@ function Show-DebloaterWindow {
             SettingsHome        = [bool]($chkSettingsHome -and $chkSettingsHome.IsChecked)
             DisableSpotlight    = [bool]($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked)
             EdgeAds             = [bool]($chkEdgeAds -and $chkEdgeAds.IsChecked)
+            BackgroundApps      = [bool]($chkBackgroundApps -and $chkBackgroundApps.IsChecked)
             CopilotPolicy       = [bool]($chkCopilotPolicy -and $chkCopilotPolicy.IsChecked)
             CopilotAppx         = [bool]($chkCopilotAppx -and $chkCopilotAppx.IsChecked)
             RecallAI            = [bool]($chkRecallAI -and $chkRecallAI.IsChecked)
@@ -1307,7 +1309,7 @@ function Show-DebloaterWindow {
         $chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp,
         $chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout,
         $chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks,
-        $chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds,
+        $chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps,
         $chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI
     )
     foreach ($chk in $allTweakCheckboxes) {
@@ -1665,7 +1667,7 @@ function Show-DebloaterWindow {
         $btnExtrasSelectAll.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             @($chkExtrasPromos, $chkExtrasDesktop, $chkExtrasAccessibility, $chkExtrasPower) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
             & $updateLiveImpactSummary
             & $updateExtrasDropdownHeader
         })
@@ -1674,7 +1676,7 @@ function Show-DebloaterWindow {
         $btnExtrasClear.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             @($chkExtrasPromos, $chkExtrasDesktop, $chkExtrasAccessibility, $chkExtrasPower) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
             & $updateLiveImpactSummary
             & $updateExtrasDropdownHeader
         })
@@ -1682,7 +1684,7 @@ function Show-DebloaterWindow {
     if ($btnSelectAllExtras) {
         $btnSelectAllExtras.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
             & $syncExtrasDropdownFromTweaks
             & $updateLiveImpactSummary
         })
@@ -1690,12 +1692,12 @@ function Show-DebloaterWindow {
     if ($btnDeselectAllExtras) {
         $btnDeselectAllExtras.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
+            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
             & $syncExtrasDropdownFromTweaks
             & $updateLiveImpactSummary
         })
     }
-    @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds) | ForEach-Object {
+    @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object {
         if ($_) { $_.Add_Click({ & $syncExtrasDropdownFromTweaks; & $updateLiveImpactSummary }) }
     }
 
@@ -1825,6 +1827,7 @@ function Show-DebloaterWindow {
         if ($chkSettingsHome -and $chkSettingsHome.IsChecked) { $logBuilder.AppendLine("WhatIf: Settings home page recommendations and 365 ads would be disabled.") | Out-Null }
         if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows Spotlight backgrounds and Action Center suggestions would be disabled.") | Out-Null }
         if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Edge newsfeed, shopping assistant, and sidebar promos would be disabled.") | Out-Null }
+        if ($chkBackgroundApps -and $chkBackgroundApps.IsChecked) { $logBuilder.AppendLine("WhatIf: Background Store/UWP app wakeups would be disabled (saves RAM & battery).") | Out-Null }
         if ($chkMousePrecision -and $chkMousePrecision.IsChecked) { $logBuilder.AppendLine("WhatIf: Mouse pointer acceleration would be disabled (1:1 precision).") | Out-Null }
         if ($chkStickyKeys -and $chkStickyKeys.IsChecked) { $logBuilder.AppendLine("WhatIf: Sticky Keys 5x Shift shortcut prompt would be disabled.") | Out-Null }
         if ($chkStorageSense -and $chkStorageSense.IsChecked) { $logBuilder.AppendLine("WhatIf: Storage Sense automatic deletion policy would be disabled.") | Out-Null }
@@ -2168,6 +2171,7 @@ function Show-DebloaterWindow {
         if ($chkSettingsHome.IsChecked) { Set-SettingsHomeTweak -DisableHomeRecommendations $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.SettingsHome" "Extras" "SettingsHome [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Settings home page recommendations & 365 ads disabled." }
         if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { Set-WindowsSpotlightTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.DisableSpotlight" "Extras" "DisableSpotlight [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Windows Spotlight backgrounds & Action Center suggestions disabled." }
         if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { Set-EdgeAdsTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.EdgeAds" "Extras" "EdgeAds [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Microsoft Edge newsfeed, shopping & sidebar promos disabled." }
+        if ($chkBackgroundApps -and $chkBackgroundApps.IsChecked) { Set-BackgroundAppsTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.BackgroundApps" "Extras" "BackgroundApps [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Background Store/UWP app wakeups disabled (Win32 apps unaffected)." }
         $progExecution.Value = 80
 
         # 7. AI Integration Suite
@@ -2360,6 +2364,7 @@ function Show-DebloaterWindow {
                     if ($chkSettingsHome) { $chkSettingsHome.IsChecked = $true }
                     if ($chkDisableSpotlight) { $chkDisableSpotlight.IsChecked = $false }
                     if ($chkEdgeAds) { $chkEdgeAds.IsChecked = $false }
+                    if ($chkBackgroundApps) { $chkBackgroundApps.IsChecked = $true }
                     if ($chkClearStartPins) { $chkClearStartPins.IsChecked = $false }
                     if ($chkHide3DObjects) { $chkHide3DObjects.IsChecked = $false }
 
@@ -2492,6 +2497,7 @@ function Show-DebloaterWindow {
                 SettingsHome        = [bool]($chkSettingsHome -and $chkSettingsHome.IsChecked)
                 DisableSpotlight    = [bool]($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked)
                 EdgeAds             = [bool]($chkEdgeAds -and $chkEdgeAds.IsChecked)
+                BackgroundApps      = [bool]($chkBackgroundApps -and $chkBackgroundApps.IsChecked)
                 CopilotPolicy       = [bool]($chkCopilotPolicy -and $chkCopilotPolicy.IsChecked)
                 CopilotAppx         = [bool]($chkCopilotAppx -and $chkCopilotAppx.IsChecked)
                 RecallAI            = [bool]($chkRecallAI -and $chkRecallAI.IsChecked)
@@ -2577,6 +2583,7 @@ function Show-DebloaterWindow {
                         if ($chkSettingsHome -and $t.ContainsKey("SettingsHome")) { $chkSettingsHome.IsChecked = [bool]$t["SettingsHome"] }
                         if ($chkDisableSpotlight -and $t.ContainsKey("DisableSpotlight")) { $chkDisableSpotlight.IsChecked = [bool]$t["DisableSpotlight"] }
                         if ($chkEdgeAds -and $t.ContainsKey("EdgeAds")) { $chkEdgeAds.IsChecked = [bool]$t["EdgeAds"] }
+                        if ($chkBackgroundApps -and $t.ContainsKey("BackgroundApps")) { $chkBackgroundApps.IsChecked = [bool]$t["BackgroundApps"] }
                         if ($chkCopilotPolicy -and $t.ContainsKey("CopilotPolicy")) { $chkCopilotPolicy.IsChecked = [bool]$t["CopilotPolicy"] }
                         if ($chkCopilotAppx -and $t.ContainsKey("CopilotAppx")) { $chkCopilotAppx.IsChecked = [bool]$t["CopilotAppx"] }
                         if ($chkRecallAI -and $t.ContainsKey("RecallAI")) { $chkRecallAI.IsChecked = [bool]$t["RecallAI"] }

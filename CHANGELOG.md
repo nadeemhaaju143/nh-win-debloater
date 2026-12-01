@@ -9,6 +9,14 @@ The project follows a **progressive semantic minor versioning format**:
 
 ---
 
+## [1.4.9] - 2026-12-01
+
+### Safe Battery & RAM Optimization
+- **Disable Background Store/UWP App Wakeups (`ChkBackgroundApps` / `Set-BackgroundAppsTweak`):**
+  - Added `ChkBackgroundApps` (enabled by default as `SAFE`) in `5. System Extras` wired to `Set-BackgroundAppsTweak` (`GlobalUserDisabled = 1`, `BackgroundAppGlobalToggle = 0`, `LetAppsRunInBackground = 2` with `CurrentUser` `HKLM` guard), reducing idle RAM and battery drain from UWP/Store apps without touching Win32 apps, hardware, USB, Bluetooth, Firewall, or Windows services.
+
+---
+
 ## [1.4.8] - 2026-12-01
 
 ### Optional Start Pins, 3D Objects & Edge Ads Toggles
