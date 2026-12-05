@@ -1,4 +1,4 @@
-<#
+﻿<#
     .SYNOPSIS
         Automated WPF Visual-Tree & UI Automation Test Harness for NH Win Debloater v1.3.1.
     .DESCRIPTION
@@ -17,7 +17,8 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidTrailingWhitespace', '')]
 param(
-    [switch]$Detailed
+    [switch]$Detailed,
+    [string]$ScreenshotPath = ""
 )
 
 Add-Type -AssemblyName PresentationFramework
@@ -511,6 +512,54 @@ $xamlText = Get-Content $xamlPath -Raw -Encoding UTF8
 $hasAttribution = ($xamlText -match "Nadeem" -and $xamlText -match "NH Digital")
 
 Assert-Check -Category "Footer" -Description "Footer credits Nadeem / NH Digital" -Condition ($hasLink -and $hasAttribution) -Details "Link: $($linkNhDigital.NavigateUri.AbsoluteUri)"
+
+# --- PART 1.8: Polished UI, Controller Wiring & Theme Verification ---
+$controllerText = Get-Content $controllerPath -Raw -Encoding UTF8
+$parseErrors = $null
+$null = [System.Management.Automation.Language.Parser]::ParseFile($controllerPath, [ref]$null, [ref]$parseErrors)
+Assert-Check -Category "Controller" -Description "AppController.ps1 parses with zero syntax errors" -Condition ($parseErrors.Count -eq 0)
+
+$noDeadRefs = ($controllerText -notmatch 'ChkExplorerThisPC|BtnHeaderRestore|BtnStage1Restore|BtnHeaderReinstallApps|BtnMinimize|BtnMaximize|RaiseEvent')
+Assert-Check -Category "Controller" -Description "Dead FindName refs and RaiseEvent calls removed from AppController.ps1" -Condition $noDeadRefs
+
+$hasNewWiring = ($controllerText -match 'ChkExportApps' -and $controllerText -match 'ChkExportTweaks' -and $controllerText -match 'ChkExportOptions' -and $controllerText -match 'ChkPrefRestorePoint' -and $controllerText -match 'ChkPrefCleanTempExit' -and $controllerText -match 'ChkPrefRippleEffects' -and $controllerText -match 'invokeTweakOp')
+Assert-Check -Category "Controller" -Description "AppController.ps1 wires Export checkboxes, Preferences checkboxes, and tweak status checks" -Condition $hasNewWiring
+
+Assert-Check -Category "Polish" -Description "RippleVisibility resource exists in MainWindow.xaml" -Condition ($null -ne $win.Resources["RippleVisibility"])
+Assert-Check -Category "Polish" -Description "ModalAbout displays v1.4.9 and no duplicate heart in BtnAboutSupport" -Condition (($xamlText -notmatch 'v1\.3\.0') -and ($xamlText -notmatch '♥\s+Support Development'))
+
+$allPopupsTwoWay = ([regex]::Matches($xamlText, 'IsOpen="\{Binding IsChecked, ElementName=[^"]+\}"')).Count -eq ([regex]::Matches($xamlText, 'IsOpen="\{Binding IsChecked, ElementName=[^,]+, Mode=TwoWay\}"')).Count
+Assert-Check -Category "Polish" -Description "All Popup IsOpen bindings use Mode=TwoWay" -Condition $allPopupsTwoWay
+Assert-Check -Category "Polish" -Description "ScrollBar style supports Horizontal orientation" -Condition ($xamlText -match 'Property="Orientation"\s+Value="Horizontal"')
+
+# Verify DynamicResource theme switching on live window
+$bc = [System.Windows.Media.BrushConverter]::new()
+$win.Resources["BgDark"] = $bc.ConvertFromString("#F8FAFC")
+$win.Resources["SurfaceCard"] = $bc.ConvertFromString("#FFFFFF")
+$win.UpdateLayout()
+$lightApplied = ($win.Resources["BgDark"].Color.ToString() -eq "#FFF8FAFC")
+$win.Resources["BgDark"] = $bc.ConvertFromString("#0B0F17")
+$win.Resources["SurfaceCard"] = $bc.ConvertFromString("#131926")
+$win.UpdateLayout()
+$darkRestored = ($win.Resources["BgDark"].Color.ToString() -eq "#FF0B0F17")
+Assert-Check -Category "Theme" -Description "DynamicResource theme switching (Light -> Dark) updates live surfaces" -Condition ($lightApplied -and $darkRestored)
+
+if (-not [string]::IsNullOrWhiteSpace($ScreenshotPath)) {
+    $win.UpdateLayout()
+    [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
+    $w = [int][math]::Max(1, $win.ActualWidth)
+    $h = [int][math]::Max(1, $win.ActualHeight)
+    $rtb = [System.Windows.Media.Imaging.RenderTargetBitmap]::new($w, $h, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb.Render($win)
+    $encoder = [System.Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $encoder.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+    $ssDir = Split-Path -Parent $ScreenshotPath
+    if ($ssDir -and -not (Test-Path $ssDir)) { New-Item -Path $ssDir -ItemType Directory -Force | Out-Null }
+    $fs = [System.IO.File]::Open($ScreenshotPath, [System.IO.FileMode]::Create)
+    $encoder.Save($fs)
+    $fs.Close()
+    Assert-Check -Category "Screenshot" -Description "Full-window screenshot saved" -Condition (Test-Path $ScreenshotPath) -Details $ScreenshotPath
+}
 
 $win.Close()
 

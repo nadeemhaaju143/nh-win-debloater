@@ -34,43 +34,50 @@ function Invoke-NHWinDebloaterBootstrap {
     [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor [System.Net.SecurityProtocolType]::Tls11 -bor [System.Net.SecurityProtocolType]::Tls
 
     Write-Host "NH Debloater"
-    Write-Host "Fetching"
 
-    # 2. Setup Sandboxed Temp Target
+    # 2. Check for local Entrypoint.ps1 in $PSScriptRoot before downloading
+    $localEntrypoint = if ($PSScriptRoot) { Join-Path $PSScriptRoot "src\Entrypoint.ps1" } else { $null }
+    $useLocal = ($localEntrypoint -and (Test-Path $localEntrypoint))
+
     $tempDir = Join-Path $env:TEMP "NHWinDebloater"
     $zipFile = Join-Path $tempDir "nh-win-debloater-$Branch.zip"
     $archiveUrl = "$RepoUrl/archive/refs/heads/$Branch.zip"
 
     try {
-        if (-not (Test-Path $tempDir)) {
-            New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-        }
+        if ($useLocal) {
+            $entrypoint = $localEntrypoint
+        } else {
+            Write-Host "Fetching"
+            if (-not (Test-Path $tempDir)) {
+                New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+            }
 
-        # 3. Download Latest Archive
-        Write-Host "Downloading"
-        try {
-            Invoke-WebRequest -Uri $archiveUrl -OutFile $zipFile -UseBasicParsing -ErrorAction Stop
-        } catch {
-            Write-Error "Failed to download NH Win Debloater archive from '$archiveUrl': $($_.Exception.Message)"
-            return
-        }
+            # 3. Download Latest Archive
+            Write-Host "Downloading"
+            try {
+                Invoke-WebRequest -Uri $archiveUrl -OutFile $zipFile -UseBasicParsing -ErrorAction Stop
+            } catch {
+                Write-Error "Failed to download NH Win Debloater archive from '$archiveUrl': $($_.Exception.Message)"
+                return
+            }
 
-        # 4. Extract Archive Cleanly
-        Write-Host "Extracting"
-        try {
-            Expand-Archive -Path $zipFile -DestinationPath $tempDir -Force -ErrorAction Stop
-        } catch {
-            Write-Error "Failed to extract release archive: $($_.Exception.Message)"
-            return
-        }
+            # 4. Extract Archive Cleanly
+            Write-Host "Extracting"
+            try {
+                Expand-Archive -Path $zipFile -DestinationPath $tempDir -Force -ErrorAction Stop
+            } catch {
+                Write-Error "Failed to extract release archive: $($_.Exception.Message)"
+                return
+            }
 
-        # 5. Resolve Entrypoint
-        $entrypoint = Get-ChildItem -Path $tempDir -Recurse -Filter "Entrypoint.ps1" -ErrorAction SilentlyContinue |
-            Select-Object -First 1 -ExpandProperty FullName
+            # 5. Resolve Entrypoint
+            $entrypoint = Get-ChildItem -Path $tempDir -Recurse -Filter "Entrypoint.ps1" -ErrorAction SilentlyContinue |
+                Select-Object -First 1 -ExpandProperty FullName
 
-        if (-not $entrypoint -or -not (Test-Path $entrypoint)) {
-            Write-Error "Entrypoint.ps1 not found in extracted directory '$tempDir'."
-            return
+            if (-not $entrypoint -or -not (Test-Path $entrypoint)) {
+                Write-Error "Entrypoint.ps1 not found in extracted directory '$tempDir'."
+                return
+            }
         }
 
         Write-Host "Launching NH Debloater"

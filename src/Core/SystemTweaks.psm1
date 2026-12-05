@@ -412,6 +412,7 @@ function Export-RegistrySnapshot {
 
     foreach ($path in $RegistryPaths) {
         if (Test-Path $path) {
+            $key = Get-Item -Path $path -ErrorAction SilentlyContinue
             $item = Get-ItemProperty -Path $path -ErrorAction SilentlyContinue
             if ($item) {
                 $propNames = $item.PSObject.Properties |
@@ -419,10 +420,25 @@ function Export-RegistrySnapshot {
                     Select-Object -ExpandProperty Name
 
                 foreach ($prop in $propNames) {
+                    $propType = "String"
+                    $propVal = $item.$prop
+                    if ($key) {
+                        try {
+                            $queryName = if ($prop -eq "(Default)") { "" } else { $prop }
+                            $propType = [string]$key.GetValueKind($queryName)
+                            $propVal = $key.GetValue($queryName, $propVal, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                        } catch {
+                            if ($propVal -is [int]) { $propType = "DWord" }
+                            elseif ($propVal -is [long]) { $propType = "QWord" }
+                            elseif ($propVal -is [byte[]]) { $propType = "Binary" }
+                            elseif ($propVal -is [string[]]) { $propType = "MultiString" }
+                        }
+                    }
                     $snapshotData.Add([PSCustomObject]@{
-                        Path  = $path
-                        Name  = $prop
-                        Value = $item.$prop
+                        Path         = $path
+                        Name         = $prop
+                        Value        = $propVal
+                        PropertyType = $propType
                     })
                 }
             }
@@ -474,7 +490,22 @@ function Restore-RegistrySnapshot {
                 if (-not (Test-Path $entry.Path)) {
                     New-Item -Path $entry.Path -Force -ErrorAction Stop | Out-Null
                 }
-                New-ItemProperty -Path $entry.Path -Name $entry.Name -Value $entry.Value -Force -ErrorAction Stop | Out-Null
+                $propType = if ($entry.PSObject.Properties["PropertyType"] -and -not [string]::IsNullOrWhiteSpace($entry.PropertyType) -and $entry.PropertyType -ne "Unknown") {
+                    [string]$entry.PropertyType
+                } else {
+                    $null
+                }
+                if ($propType) {
+                    $valToWrite = $entry.Value
+                    if ($propType -eq "Binary" -and $valToWrite -is [System.Collections.IEnumerable] -and $valToWrite -isnot [byte[]] -and $valToWrite -isnot [string]) {
+                        $valToWrite = [byte[]]$valToWrite
+                    } elseif ($propType -eq "MultiString" -and $valToWrite -is [System.Collections.IEnumerable] -and $valToWrite -isnot [string[]]) {
+                        $valToWrite = [string[]]$valToWrite
+                    }
+                    New-ItemProperty -Path $entry.Path -Name $entry.Name -Value $valToWrite -PropertyType $propType -Force -ErrorAction Stop | Out-Null
+                } else {
+                    New-ItemProperty -Path $entry.Path -Name $entry.Name -Value $entry.Value -Force -ErrorAction Stop | Out-Null
+                }
                 $results.Add([PSCustomObject]@{
                     Path     = $entry.Path
                     Name     = $entry.Name
@@ -834,8 +865,10 @@ function Set-CopilotAITweak {
                 try {
                     $found = Get-AppxPackage -Name "*$pkg*" -ErrorAction SilentlyContinue
                     if ($found) {
-                        Remove-AppxPackage -Package $found.PackageFullName -ErrorAction Stop
-                        $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $pkg; Value = "Removed"; Status = "Success" })
+                        foreach ($item in @($found)) {
+                            Remove-AppxPackage -Package $item.PackageFullName -ErrorAction Stop
+                            $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $item.Name; Value = "Removed"; Status = "Success" })
+                        }
                     } else {
                         $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $pkg; Value = "Not Found"; Status = "Skipped" })
                     }
@@ -1116,7 +1149,7 @@ function Backup-StartMenuLayout {
         .SYNOPSIS
             Backs up the Windows Start Menu pinned layout files (start.bin and start2.bin) before layout reset.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([string[]])]
     param(
         [Parameter(Mandatory = $false)]
@@ -1125,10 +1158,6 @@ function Backup-StartMenuLayout {
 
     if ([string]::IsNullOrWhiteSpace($BackupDirectory)) {
         $BackupDirectory = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups\StartMenu"
-    }
-
-    if (-not (Test-Path $BackupDirectory)) {
-        New-Item -Path $BackupDirectory -ItemType Directory -Force -ErrorAction Stop | Out-Null
     }
 
     $timestamp = (Get-Date).ToString("yyyyMMdd_HHmmss")
@@ -1143,8 +1172,13 @@ function Backup-StartMenuLayout {
             $bins = Get-ChildItem -Path $dir -Filter "start*.bin" -ErrorAction SilentlyContinue
             foreach ($bin in $bins) {
                 $dest = Join-Path $BackupDirectory "$($bin.BaseName)_$timestamp$($bin.Extension)"
-                Copy-Item -Path $bin.FullName -Destination $dest -Force -ErrorAction SilentlyContinue
-                $backedFiles.Add($dest)
+                if ($PSCmdlet.ShouldProcess($dest, "Backup Start Menu layout $($bin.Name)")) {
+                    if (-not (Test-Path $BackupDirectory)) {
+                        New-Item -Path $BackupDirectory -ItemType Directory -Force -ErrorAction Stop | Out-Null
+                    }
+                    Copy-Item -Path $bin.FullName -Destination $dest -Force -ErrorAction SilentlyContinue
+                    $backedFiles.Add($dest)
+                }
             }
         }
     }
@@ -1166,42 +1200,54 @@ function Restore-StartMenuLayout {
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
     $backupDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups\StartMenu"
+    $filesToRestore = [System.Collections.Generic.List[string]]::new()
 
-    if ([string]::IsNullOrWhiteSpace($BackupFile)) {
-        if (Test-Path $backupDir) {
-            $latest = Get-ChildItem -Path $backupDir -Filter "start*_*.bin" -ErrorAction SilentlyContinue |
+    if (-not [string]::IsNullOrWhiteSpace($BackupFile)) {
+        if (Test-Path $BackupFile) {
+            $filesToRestore.Add($BackupFile)
+        }
+    } elseif (Test-Path $backupDir) {
+        foreach ($prefix in @("start", "start2")) {
+            $latest = Get-ChildItem -Path $backupDir -Filter "${prefix}_*.bin" -ErrorAction SilentlyContinue |
                 Sort-Object LastWriteTime -Descending |
                 Select-Object -First 1
             if ($latest) {
-                $BackupFile = $latest.FullName
+                $filesToRestore.Add($latest.FullName)
             }
         }
     }
 
-    if (-not $BackupFile -or -not (Test-Path $BackupFile)) {
+    if ($filesToRestore.Count -eq 0) {
         Write-Warning "No Start Menu layout backup file found in: $backupDir"
         $ops.Add([PSCustomObject]@{ Path = "StartMenu"; Name = "start.bin"; Value = "Not Found"; Status = "Skipped" })
         return $ops.ToArray()
     }
 
     $targetDir = "$env:LOCALAPPDATA\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState"
-    if (-not (Test-Path $targetDir)) {
-        New-Item -Path $targetDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+    $restoredAny = $false
+
+    foreach ($file in $filesToRestore) {
+        $targetFileName = if ([System.IO.Path]::GetFileName($file) -match "^start2_") { "start2.bin" } else { "start.bin" }
+        $targetPath = Join-Path $targetDir $targetFileName
+
+        if ($PSCmdlet.ShouldProcess("Start Menu Layout: $targetPath", "Restore from backup $file")) {
+            try {
+                if (-not (Test-Path $targetDir)) {
+                    New-Item -Path $targetDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+                }
+                Copy-Item -Path $file -Destination $targetPath -Force -ErrorAction Stop
+                $restoredAny = $true
+                $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $file; Status = "Restored" })
+            } catch {
+                $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $file; Status = "Error: $($_.Exception.Message)" })
+            }
+        } else {
+            $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $file; Status = "Preview" })
+        }
     }
 
-    $targetFileName = if ($BackupFile -match "start2_") { "start2.bin" } else { "start.bin" }
-    $targetPath = Join-Path $targetDir $targetFileName
-
-    if ($PSCmdlet.ShouldProcess("Start Menu Layout: $targetPath", "Restore from backup $BackupFile")) {
-        try {
-            Copy-Item -Path $BackupFile -Destination $targetPath -Force -ErrorAction Stop
-            Stop-Process -Name "StartMenuExperienceHost" -Force -ErrorAction SilentlyContinue
-            $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $BackupFile; Status = "Restored" })
-        } catch {
-            $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $BackupFile; Status = "Error: $($_.Exception.Message)" })
-        }
-    } else {
-        $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $BackupFile; Status = "Preview" })
+    if ($restoredAny) {
+        Stop-Process -Name "StartMenuExperienceHost" -Force -ErrorAction SilentlyContinue
     }
 
     return $ops.ToArray()
@@ -1222,7 +1268,7 @@ function Clear-StartMenuCloudStubs {
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
 
     # 1. Back up Start Menu layout first
-    Backup-StartMenuLayout | Out-Null
+    Backup-StartMenuLayout -WhatIf:$WhatIfPreference | Out-Null
 
     # 2. Disable Consumer Features & Cloud Content
     $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name "DisableWindowsConsumerFeatures" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))

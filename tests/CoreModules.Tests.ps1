@@ -1173,3 +1173,159 @@ Describe "v1.4.0 Phase 3: Hardware Control Panels, Scope Separation & Compatibil
         $p2[0].Status | Should -Be "Preview"
     }
 }
+
+Describe "Core Bugfix Verification" {
+    It "Skips HideGalleryNav when NH_DEBLOAT_TARGET_SCOPE is CurrentUser" {
+        $prevScope = $env:NH_DEBLOAT_TARGET_SCOPE
+        try {
+            $env:NH_DEBLOAT_TARGET_SCOPE = "CurrentUser"
+            $res = Set-ShellSetting -SettingId "HideGalleryNav" -WhatIf
+            $res[0].Status | Should -Be "Skipped (CurrentUser scope)"
+        } finally {
+            $env:NH_DEBLOAT_TARGET_SCOPE = $prevScope
+        }
+    }
+
+    It "Loops over all matched Copilot packages in Set-CopilotAITweak -RemoveAppxPackage" {
+        Mock -ModuleName SystemTweaks Get-AppxPackage {
+            return @(
+                [PSCustomObject]@{ Name = "Microsoft.Copilot"; PackageFullName = "Microsoft.Copilot_1.0_x64__8wekyb3d8bbwe" }
+                [PSCustomObject]@{ Name = "Microsoft.Copilot.Extra"; PackageFullName = "Microsoft.Copilot.Extra_1.0_x64__8wekyb3d8bbwe" }
+            )
+        } -ParameterFilter { $Name -eq "*Microsoft.Copilot*" }
+        Mock -ModuleName SystemTweaks Get-AppxPackage { return @() } -ParameterFilter { $Name -eq "*Microsoft.Windows.Copilot*" }
+        Mock -ModuleName SystemTweaks Remove-AppxPackage { return $null }
+
+        $res = Set-CopilotAITweak -DisableCopilot $true -RemoveAppxPackage $true -Confirm:$false -WhatIf:$false
+        $removed = @($res | Where-Object { $_.Path -eq "AppX" -and $_.Status -eq "Success" })
+        $removed.Count | Should -Be 2
+        Should -Invoke -ModuleName SystemTweaks Remove-AppxPackage -Times 2
+    }
+
+    It "Does not write Start Menu backup files when Clear-StartMenuCloudStubs -WhatIf is active" {
+        Mock -ModuleName SystemTweaks Copy-Item { throw "Copy-Item should not be called during WhatIf" }
+        $ops = Clear-StartMenuCloudStubs -WhatIf
+        $ops | Should -Not -BeNullOrEmpty
+        Should -Invoke -ModuleName SystemTweaks Copy-Item -Times 0
+    }
+
+    It "Restores both start.bin and start2.bin in Restore-StartMenuLayout when both backups exist" {
+        $bakDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups\StartMenu"
+        $createdDir = $false
+        $f1 = Join-Path $bakDir "start_20990101_000000.bin"
+        $f2 = Join-Path $bakDir "start2_20990101_000000.bin"
+        try {
+            if (-not (Test-Path $bakDir)) {
+                New-Item -Path $bakDir -ItemType Directory -Force | Out-Null
+                $createdDir = $true
+            }
+            Set-Content -Path $f1 -Value "b1" -Encoding ASCII
+            Set-Content -Path $f2 -Value "b2" -Encoding ASCII
+
+            $ops = @(Restore-StartMenuLayout -WhatIf)
+            $ops.Count | Should -Be 2
+            @($ops | Where-Object { $_.Name -eq "start.bin" }).Count | Should -Be 1
+            @($ops | Where-Object { $_.Name -eq "start2.bin" }).Count | Should -Be 1
+        } finally {
+            Remove-Item -Path $f1, $f2 -Force -ErrorAction SilentlyContinue
+            if ($createdDir) { Remove-Item -Path $bakDir -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It "Saves and restores exact PropertyType in Export-RegistrySnapshot and Restore-RegistrySnapshot" {
+        $regTestPath = "HKCU:\Software\NHWinDebloater_SnapshotType_Test"
+        $bakDir = Join-Path $env:TEMP "NHWinDebloater_SnapshotType_Backups"
+        try {
+            if (Test-Path $regTestPath) { Remove-Item -Path $regTestPath -Recurse -Force }
+            New-Item -Path $regTestPath -Force | Out-Null
+            New-ItemProperty -Path $regTestPath -Name "TestDWord" -Value 42 -PropertyType "DWord" -Force | Out-Null
+            New-ItemProperty -Path $regTestPath -Name "TestStr" -Value "hello" -PropertyType "String" -Force | Out-Null
+
+            $snapFile = Export-RegistrySnapshot -RegistryPaths @($regTestPath) -BackupDirectory $bakDir
+            (Test-Path $snapFile) | Should -BeTrue
+            $snapJson = Get-Content -Path $snapFile -Raw | ConvertFrom-Json
+            ($snapJson | Where-Object { $_.Name -eq "TestDWord" }).PropertyType | Should -Be "DWord"
+            ($snapJson | Where-Object { $_.Name -eq "TestStr" }).PropertyType | Should -Be "String"
+
+            Remove-ItemProperty -Path $regTestPath -Name "TestDWord" -Force
+            Remove-ItemProperty -Path $regTestPath -Name "TestStr" -Force
+
+            $rest = @(Restore-RegistrySnapshot -SnapshotPath $snapFile -Confirm:$false)
+            @($rest | Where-Object { $_.Status -eq "Restored" }).Count | Should -Be 2
+
+            $key = Get-Item -Path $regTestPath
+            [string]$key.GetValueKind("TestDWord") | Should -Be "DWord"
+            [string]$key.GetValueKind("TestStr") | Should -Be "String"
+        } finally {
+            if (Test-Path $regTestPath) { Remove-Item -Path $regTestPath -Recurse -Force -ErrorAction SilentlyContinue }
+            if (Test-Path $bakDir) { Remove-Item -Path $bakDir -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It "Does not write task XML backup when Disable-TelemetryScheduledTask -WhatIf is active" {
+        $taskBakDir = Join-Path $env:TEMP "NHWinDebloater_TaskWhatIf_Test"
+        try {
+            Mock -ModuleName TaskProvider Get-ScheduledTask { return [PSCustomObject]@{ TaskName = "Consolidator"; State = "Ready" } }
+            Mock -ModuleName TaskProvider Export-ScheduledTask { throw "Export-ScheduledTask should not be called during WhatIf" }
+
+            $res = Disable-TelemetryScheduledTask -TaskPath "\Microsoft\Windows\Customer Experience Improvement Program\" -TaskName "Consolidator" -BackupDirectory $taskBakDir -WhatIf
+            $res.Status | Should -Be "Preview"
+            $res.BackupFile | Should -BeNullOrEmpty
+            (Test-Path $taskBakDir) | Should -BeFalse
+        } finally {
+            if (Test-Path $taskBakDir) { Remove-Item -Path $taskBakDir -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It "Caches Get-ProtectedApp per PresetsPath without poisoning later PresetsPath calls" {
+        $defaultList = Get-ProtectedApp
+        $defaultList | Should -Not -BeNullOrEmpty
+        $jsonList = Get-ProtectedApp -PresetsPath $presetsPath
+        $jsonList | Should -Not -BeNullOrEmpty
+        ($jsonList -contains "Microsoft.EdgeWebView2Runtime") | Should -BeTrue
+    }
+
+    It "Passes --source msstore to winget when WingetId starts with 9 in Install-CommonWindowsApp" {
+        Mock -ModuleName AppManager Get-ChildItem { return $null }
+        Mock -ModuleName AppManager Get-Command { return [PSCustomObject]@{ Name = "winget.exe" } }
+        Mock -ModuleName AppManager Start-Process { return [PSCustomObject]@{ ExitCode = 0 } }
+
+        $res = Install-CommonWindowsApp -AppName "Calculator" -Confirm:$false
+        $res.Status | Should -Be "Success"
+        $res.Method | Should -Be "winget"
+        Should -Invoke -ModuleName AppManager Start-Process -Times 1 -ParameterFilter {
+            $ArgumentList -match "--source msstore" -and $ArgumentList -match "9WZDNCRFHVN5"
+        }
+    }
+
+    It "Restores typed registry entries automatically in Invoke-SessionRollback when previousState has Path and Name" {
+        $regTestPath = "HKCU:\Software\NHWinDebloater_SessionRollback_Test"
+        $sessRoot = Join-Path $env:TEMP "NHWinDebloater_SessionRollback_Tests"
+        try {
+            if (Test-Path $regTestPath) { Remove-Item -Path $regTestPath -Recurse -Force }
+            New-Item -Path $regTestPath -Force | Out-Null
+            New-ItemProperty -Path $regTestPath -Name "Val1" -Value 1 -PropertyType "DWord" -Force | Out-Null
+
+            $before = Get-TypedRegistryState -Path $regTestPath -Name "Val1"
+            $null = Set-TypedRegistryValue -Path $regTestPath -Name "Val1" -Value 0 -PropertyType "DWord" -Confirm:$false
+
+            $sess = New-TransactionSession -BaseDirectory $sessRoot
+            $null = Add-TransactionRecord -Session $sess -OperationId "OP_RB_1" -Category "Privacy" `
+                -Target "$regTestPath\Val1" -PreviousState $before -RequestedState 0 -Result "Success" -Verified $true -RollbackAvailable $true
+
+            $rb = Invoke-SessionRollback -SessionId $sess.SessionId -SessionsDirectory $sessRoot -Confirm:$false
+            $rb.Restored | Should -Be 1
+            (Get-ItemProperty -Path $regTestPath -Name "Val1").Val1 | Should -Be 1
+        } finally {
+            if (Test-Path $regTestPath) { Remove-Item -Path $regTestPath -Recurse -Force -ErrorAction SilentlyContinue }
+            if (Test-Path $sessRoot) { Remove-Item -Path $sessRoot -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It "Checks local src\Entrypoint.ps1 in Get-NHWinDebloater.ps1 before downloading from GitHub" {
+        $bootstrapperPath = Join-Path $projectRoot "Get-NHWinDebloater.ps1"
+        $content = Get-Content $bootstrapperPath -Raw
+        $content | Should -Match 'src\\Entrypoint\.ps1'
+        $content | Should -Match '\$PSScriptRoot'
+    }
+}

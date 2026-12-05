@@ -201,12 +201,12 @@ $script:CoreFrameworkPatterns = @(
     "F46D4000-FD22-4DB4-AC8E-4E1DDDE828FE"
 )
 
-$script:CachedProtectedApps = $null
+$script:CachedProtectedAppsByPath = @{}
 
 function Get-ProtectedApp {
     <#
         .SYNOPSIS
-            Retrieves the list of protected system applications with in-memory caching.
+            Retrieves the list of protected system applications with in-memory caching per PresetsPath.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -214,16 +214,18 @@ function Get-ProtectedApp {
         [string]$PresetsPath
     )
 
-    if ($null -ne $script:CachedProtectedApps) {
-        return [string[]]$script:CachedProtectedApps
+    $cacheKey = if ([string]::IsNullOrWhiteSpace($PresetsPath)) { "__DEFAULT__" } else { $PresetsPath.Trim() }
+
+    if ($script:CachedProtectedAppsByPath.ContainsKey($cacheKey)) {
+        return [string[]]$script:CachedProtectedAppsByPath[$cacheKey]
     }
 
     if ($PresetsPath -and (Test-Path (Join-Path $PresetsPath "ProtectedApps.json"))) {
         try {
             $jsonList = Get-Content (Join-Path $PresetsPath "ProtectedApps.json") -Raw | ConvertFrom-Json
             if ($jsonList -and $jsonList.Count -gt 0) {
-                $script:CachedProtectedApps = [string[]]$jsonList
-                return [string[]]$script:CachedProtectedApps
+                $script:CachedProtectedAppsByPath[$cacheKey] = [string[]]$jsonList
+                return [string[]]$script:CachedProtectedAppsByPath[$cacheKey]
             }
         }
         catch {
@@ -231,8 +233,8 @@ function Get-ProtectedApp {
         }
     }
 
-    $script:CachedProtectedApps = [string[]]$script:ProtectedSystemPackages
-    return [string[]]$script:CachedProtectedApps
+    $script:CachedProtectedAppsByPath[$cacheKey] = [string[]]$script:ProtectedSystemPackages
+    return [string[]]$script:CachedProtectedAppsByPath[$cacheKey]
 }
 
 function Test-IsProtectedApp {
@@ -1267,7 +1269,8 @@ function Install-CommonWindowsApp {
                 $tmpOut = [System.IO.Path]::GetTempFileName()
                 $tmpErr = [System.IO.Path]::GetTempFileName()
                 try {
-                    $wingetArgs = "install --id $($info.WingetId) --silent --accept-package-agreements --accept-source-agreements"
+                    $sourceArg = if ($info.WingetId -match "^9") { " --source msstore" } else { "" }
+                    $wingetArgs = "install --id $($info.WingetId)$sourceArg --silent --accept-package-agreements --accept-source-agreements"
                     $p = Start-Process -FilePath "winget.exe" -ArgumentList $wingetArgs -WindowStyle Hidden -RedirectStandardOutput $tmpOut -RedirectStandardError $tmpErr -PassThru -Wait
                 } finally {
                     Remove-Item -Path $tmpOut, $tmpErr -Force -ErrorAction SilentlyContinue

@@ -201,7 +201,6 @@ function Show-DebloaterWindow {
     $chkShowExt = $window.FindName("ChkShowExt")
     $chkShowHidden = $window.FindName("ChkShowHidden")
     $chkLaunchToThisPC = $window.FindName("ChkLaunchToThisPC")
-    if (-not $chkLaunchToThisPC) { $chkLaunchToThisPC = $window.FindName("ChkExplorerThisPC") }
     $chkClassicContextMenu = $window.FindName("ChkClassicContextMenu")
     $chkHideWidgets = $window.FindName("ChkHideWidgets")
     $chkHideChat = $window.FindName("ChkHideChat")
@@ -320,12 +319,13 @@ function Show-DebloaterWindow {
     $btnRestoreScopeAll = $window.FindName("BtnRestoreScopeAll")
     $btnRestoreScopeClear = $window.FindName("BtnRestoreScopeClear")
 
-    # Header & Stage 1/2 Actions
-    $btnHeaderRestore = $window.FindName("BtnHeaderRestore")
-    $btnStage1Restore = $window.FindName("BtnStage1Restore")
-    $btnHeaderReinstallApps = $window.FindName("BtnHeaderReinstallApps")
-    $btnImportProfile = $window.FindName("BtnImportProfile")
-    $btnExportProfile = $window.FindName("BtnExportProfile")
+    # Save Profile & Preferences Checkboxes
+    $chkExportApps = $window.FindName("ChkExportApps")
+    $chkExportTweaks = $window.FindName("ChkExportTweaks")
+    $chkExportOptions = $window.FindName("ChkExportOptions")
+    $chkPrefRestorePoint = $window.FindName("ChkPrefRestorePoint")
+    $chkPrefCleanTempExit = $window.FindName("ChkPrefCleanTempExit")
+    $chkPrefRippleEffects = $window.FindName("ChkPrefRippleEffects")
 
     # App Reinstall Modal
     $modalReinstallApps = $window.FindName("ModalReinstallApps")
@@ -2041,6 +2041,7 @@ function Show-DebloaterWindow {
 
         $regPaths = @(
             "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection",
+            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo",
             "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot",
@@ -2050,7 +2051,13 @@ function Show-DebloaterWindow {
             "HKLM:\SOFTWARE\Policies\Microsoft\Windows\ClickToDo",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\ClickToDo",
             "HKCU:\Software\Policies\Microsoft\Windows\Explorer",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings",
+            "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32",
+            "HKCU:\Software\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
+            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{0DB7E03F-FC29-4DC6-9020-FF41B59E515A}",
+            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace_41040327",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
             "HKCU:\Control Panel\Mouse",
             "HKCU:\Control Panel\Accessibility\StickyKeys",
@@ -2060,15 +2067,24 @@ function Show-DebloaterWindow {
             "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerSettings\2a737441-1930-4402-8d77-b2bebba308a3\48e6b7a6-50f5-4782-a5d4-53bb8f07e226",
             "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerSettings\501a4d13-42af-4429-9fd1-a8218c268e20\ee12f906-d277-404b-b6da-e5fa1a576df5",
             "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate",
+            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
             "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\DeliveryOptimization",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search",
+            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System",
             "HKCU:\Software\Policies\Microsoft\Windows\CloudContent",
+            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\AppPrivacy",
             "HKCU:\Software\Microsoft\GameBar",
             "HKCU:\System\GameConfigStore",
             "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR",
             "HKLM:\SOFTWARE\Policies\Microsoft\Edge",
+            "HKCU:\Software\Microsoft\Edge",
             "HKCU:\Software\Microsoft\Paint\Settings",
             "HKCU:\Software\Policies\Microsoft\Paint",
             "HKCU:\Software\Microsoft\Notepad",
@@ -2127,68 +2143,104 @@ function Show-DebloaterWindow {
             }
         }
 
+        $tweakCounts = @{ Total = 0; Success = 0; Skipped = 0; Failed = 0 }
+        $invokeTweakOp = {
+            param([string]$opId, [string]$cat, [string]$target, [string]$reqState, [scriptblock]$action, [string]$successMsg)
+            $tweakCounts.Total++
+            try {
+                $rawRes = @(& $action)
+                $statuses = @($rawRes | Where-Object { $null -ne $_ -and ($_.PSObject.Properties.Name -contains "Status") } | ForEach-Object { [string]$_.Status })
+                $errList = @($statuses | Where-Object { $_ -like "Error*" -or $_ -like "Failed*" })
+                $skipList = @($statuses | Where-Object { $_ -like "Skipped*" })
+                $okList = @($statuses | Where-Object { $_ -eq "Success" -or $_ -eq "Preview" -or $_ -eq "Restored" })
+
+                if ($errList.Count -gt 0 -and $okList.Count -eq 0) {
+                    $tweakCounts.Failed++
+                    $errDetail = ($errList -join "; ")
+                    & $recordTx $opId $cat $target "Default" $reqState "Failed" $false $false $errDetail
+                    & $appendLog "$successMsg (Failed: $errDetail)" "ERROR"
+                } elseif ($skipList.Count -gt 0 -and $okList.Count -eq 0) {
+                    $tweakCounts.Skipped++
+                    $skipDetail = ($skipList -join "; ")
+                    & $recordTx $opId $cat $target "Default" "Skipped" "Skipped" $true $false $skipDetail
+                    & $appendLog "$successMsg ($skipDetail)" "WARN"
+                } else {
+                    $tweakCounts.Success++
+                    & $recordTx $opId $cat $target "Default" $reqState "Success" $true $true
+                    & $appendLog $successMsg "SUCCESS"
+                }
+            } catch {
+                $tweakCounts.Failed++
+                & $recordTx $opId $cat $target "Default" $reqState "Failed" $false $false $_.Exception.Message
+                & $appendLog "$successMsg (Error: $($_.Exception.Message))" "ERROR"
+            }
+        }
+
         # 3. Privacy & Search Tweaks
-        if ($chkTelemetry.IsChecked) { Set-PrivacySetting -SettingId "DisableTelemetry" -Enable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Privacy.DisableTelemetry" "Privacy" "DisableTelemetry [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Telemetry diagnostics set to Security/Basic." }
-        if ($chkBingSearch.IsChecked) { Set-PrivacySetting -SettingId "DisableBingSearch" -Enable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Privacy.DisableBingSearch" "Privacy" "DisableBingSearch [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Bing Start Search suggestions disabled." }
-        if ($chkAdvertisingId.IsChecked) { Set-PrivacySetting -SettingId "DisableAdvertisingId" -Enable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Privacy.DisableAdvertisingId" "Privacy" "DisableAdvertisingId [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Advertising ID disabled." }
-        if ($chkActivityHistory.IsChecked) { Set-PrivacySetting -SettingId "DisableActivityHistory" -Enable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Privacy.DisableActivityHistory" "Privacy" "DisableActivityHistory [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Activity History feed disabled." }
-        if ($chkTailoredExp.IsChecked) { Set-PrivacySetting -SettingId "DisableTailoredExperiences" -Enable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Privacy.DisableTailoredExperiences" "Privacy" "DisableTailoredExperiences [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Tailored Experiences disabled." }
+        if ($chkTelemetry.IsChecked) { & $invokeTweakOp "Privacy.DisableTelemetry" "Privacy" "DisableTelemetry [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableTelemetry" -Enable $true -WhatIf:$isDryRun } "Telemetry diagnostics set to Security/Basic." }
+        if ($chkBingSearch.IsChecked) { & $invokeTweakOp "Privacy.DisableBingSearch" "Privacy" "DisableBingSearch [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableBingSearch" -Enable $true -WhatIf:$isDryRun } "Bing Start Search suggestions disabled." }
+        if ($chkAdvertisingId.IsChecked) { & $invokeTweakOp "Privacy.DisableAdvertisingId" "Privacy" "DisableAdvertisingId [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableAdvertisingId" -Enable $true -WhatIf:$isDryRun } "Advertising ID disabled." }
+        if ($chkActivityHistory.IsChecked) { & $invokeTweakOp "Privacy.DisableActivityHistory" "Privacy" "DisableActivityHistory [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableActivityHistory" -Enable $true -WhatIf:$isDryRun } "Activity History feed disabled." }
+        if ($chkTailoredExp.IsChecked) { & $invokeTweakOp "Privacy.DisableTailoredExperiences" "Privacy" "DisableTailoredExperiences [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableTailoredExperiences" -Enable $true -WhatIf:$isDryRun } "Tailored Experiences disabled." }
         $progExecution.Value = 48
 
         # 4. UI & Shell Tweaks
-        if ($chkShowExt.IsChecked) { Set-ShellSetting -SettingId "ShowFileExtensions" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ShowFileExtensions" "Shell" "ShowFileExtensions [$targetScope]" "Default" "Enabled" "Success" $true $true; & $appendLog "Show Known File Extensions enabled." }
-        if ($chkShowHidden.IsChecked) { Set-ShellSetting -SettingId "ShowHiddenFiles" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ShowHiddenFiles" "Shell" "ShowHiddenFiles [$targetScope]" "Default" "Enabled" "Success" $true $true; & $appendLog "Show Hidden Files enabled." }
-        if ($chkLaunchToThisPC.IsChecked) { Set-ShellSetting -SettingId "ExplorerToThisPC" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ExplorerToThisPC" "Shell" "ExplorerToThisPC [$targetScope]" "Default" "Enabled" "Success" $true $true; & $appendLog "File Explorer set to open This PC." }
-        if ($chkClassicContextMenu.IsChecked) { Set-ClassicContextMenuTweak -EnableClassic $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ClassicContextMenu" "Shell" "ClassicContextMenu [$targetScope]" "Default" "Classic" "Success" $true $true; & $appendLog "Classic Windows 10 Context Menu restored." }
-        if ($chkHideWidgets.IsChecked) { Set-ShellSetting -SettingId "HideWidgets" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideWidgets" "Shell" "HideWidgets [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Taskbar Widgets hidden." }
-        if ($chkHideChat.IsChecked) { Set-ShellSetting -SettingId "HideChat" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideChat" "Shell" "HideChat [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Taskbar Chat hidden." }
-        if ($chkEndTask.IsChecked) { Set-ShellSetting -SettingId "EnableEndTask" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.EnableEndTask" "Shell" "EnableEndTask [$targetScope]" "Default" "Enabled" "Success" $true $true; & $appendLog "Taskbar End Task enabled." }
-        if ($chkAlignLeft.IsChecked) { Set-ShellSetting -SettingId "TaskbarAlignLeft" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.TaskbarAlignLeft" "Shell" "TaskbarAlignLeft [$targetScope]" "Default" "Left" "Success" $true $true; & $appendLog "Taskbar aligned to left." }
-        if ($chkHideOneDriveNav.IsChecked) { Set-ShellSetting -SettingId "HideOneDriveNav" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideOneDriveNav" "Shell" "HideOneDriveNav [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "OneDrive hidden from Explorer navigation pane." }
-        if ($chkHideGalleryNav.IsChecked) { Set-ShellSetting -SettingId "HideGalleryNav" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideGalleryNav" "Shell" "HideGalleryNav [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Gallery hidden from Explorer navigation pane." }
-        if ($chkClearStartPins -and $chkClearStartPins.IsChecked) { Clear-StartMenuCloudStubs -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ClearStartPins" "Shell" "ClearStartPins [$targetScope]" "Default" "Cleared" "Success" $true $true; & $appendLog "Default Start Menu pinned bloat tiles cleared (backup preserved)." }
-        if ($chkHide3DObjects -and $chkHide3DObjects.IsChecked) { Set-ShellSetting -SettingId "Hide3DObjects" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.Hide3DObjects" "Shell" "Hide3DObjects [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Legacy 3D Objects folder hidden from This PC." }
-        if ($chkSearchHighlights.IsChecked) { Set-ShellSetting -SettingId "HideSearchHighlights" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.HideSearchHighlights" "Shell" "HideSearchHighlights [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Taskbar search highlights disabled." }
-        if ($chkStartRecommended.IsChecked) { Set-StartMenuRecommendedTweak -HideRecommended $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.StartMenuRecommended" "Shell" "StartMenuRecommended [$targetScope]" "Default" "Hidden" "Success" $true $true; & $appendLog "Start Menu Recommended clutter hidden." }
-        if ($chkCompactExplorer.IsChecked) { Set-ShellSetting -SettingId "ShowCompactExplorer" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.ShowCompactExplorer" "Shell" "ShowCompactExplorer [$targetScope]" "Default" "Enabled" "Success" $true $true; & $appendLog "File Explorer compact view enabled." }
-        if ($chkMultitasking.IsChecked) { Set-MultitaskingTweak -DisableSnapSuggestions $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.Multitasking" "Shell" "Multitasking [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Multitasking & Snap Assist suggestions disabled." }
-        if ($chkSnapFlyout.IsChecked) { Set-ShellSetting -SettingId "DisableSnapFlyout" -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Shell.DisableSnapFlyout" "Shell" "DisableSnapFlyout [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Snap Assist suggestions flyout disabled." }
+        if ($chkShowExt.IsChecked) { & $invokeTweakOp "Shell.ShowFileExtensions" "Shell" "ShowFileExtensions [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ShowFileExtensions" -WhatIf:$isDryRun } "Show Known File Extensions enabled." }
+        if ($chkShowHidden.IsChecked) { & $invokeTweakOp "Shell.ShowHiddenFiles" "Shell" "ShowHiddenFiles [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ShowHiddenFiles" -WhatIf:$isDryRun } "Show Hidden Files enabled." }
+        if ($chkLaunchToThisPC.IsChecked) { & $invokeTweakOp "Shell.ExplorerToThisPC" "Shell" "ExplorerToThisPC [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ExplorerToThisPC" -WhatIf:$isDryRun } "File Explorer set to open This PC." }
+        if ($chkClassicContextMenu.IsChecked) { & $invokeTweakOp "Shell.ClassicContextMenu" "Shell" "ClassicContextMenu [$targetScope]" "Classic" { Set-ClassicContextMenuTweak -EnableClassic $true -WhatIf:$isDryRun } "Classic Windows 10 Context Menu restored." }
+        if ($chkHideWidgets.IsChecked) { & $invokeTweakOp "Shell.HideWidgets" "Shell" "HideWidgets [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideWidgets" -WhatIf:$isDryRun } "Taskbar Widgets hidden." }
+        if ($chkHideChat.IsChecked) { & $invokeTweakOp "Shell.HideChat" "Shell" "HideChat [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideChat" -WhatIf:$isDryRun } "Taskbar Chat hidden." }
+        if ($chkEndTask.IsChecked) { & $invokeTweakOp "Shell.EnableEndTask" "Shell" "EnableEndTask [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "EnableEndTask" -WhatIf:$isDryRun } "Taskbar End Task enabled." }
+        if ($chkAlignLeft.IsChecked) { & $invokeTweakOp "Shell.TaskbarAlignLeft" "Shell" "TaskbarAlignLeft [$targetScope]" "Left" { Set-ShellSetting -SettingId "TaskbarAlignLeft" -WhatIf:$isDryRun } "Taskbar aligned to left." }
+        if ($chkHideOneDriveNav.IsChecked) { & $invokeTweakOp "Shell.HideOneDriveNav" "Shell" "HideOneDriveNav [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideOneDriveNav" -WhatIf:$isDryRun } "OneDrive hidden from Explorer navigation pane." }
+        if ($chkHideGalleryNav.IsChecked) { & $invokeTweakOp "Shell.HideGalleryNav" "Shell" "HideGalleryNav [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideGalleryNav" -WhatIf:$isDryRun } "Gallery hidden from Explorer navigation pane." }
+        if ($chkClearStartPins -and $chkClearStartPins.IsChecked) { & $invokeTweakOp "Shell.ClearStartPins" "Shell" "ClearStartPins [$targetScope]" "Cleared" { Clear-StartMenuCloudStubs -WhatIf:$isDryRun } "Default Start Menu pinned bloat tiles cleared (backup preserved)." }
+        if ($chkHide3DObjects -and $chkHide3DObjects.IsChecked) { & $invokeTweakOp "Shell.Hide3DObjects" "Shell" "Hide3DObjects [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "Hide3DObjects" -WhatIf:$isDryRun } "Legacy 3D Objects folder hidden from This PC." }
+        if ($chkSearchHighlights.IsChecked) { & $invokeTweakOp "Shell.HideSearchHighlights" "Shell" "HideSearchHighlights [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideSearchHighlights" -WhatIf:$isDryRun } "Taskbar search highlights disabled." }
+        if ($chkStartRecommended.IsChecked) { & $invokeTweakOp "Shell.StartMenuRecommended" "Shell" "StartMenuRecommended [$targetScope]" "Hidden" { Set-StartMenuRecommendedTweak -HideRecommended $true -WhatIf:$isDryRun } "Start Menu Recommended clutter hidden." }
+        if ($chkCompactExplorer.IsChecked) { & $invokeTweakOp "Shell.ShowCompactExplorer" "Shell" "ShowCompactExplorer [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ShowCompactExplorer" -WhatIf:$isDryRun } "File Explorer compact view enabled." }
+        if ($chkMultitasking.IsChecked) { & $invokeTweakOp "Shell.Multitasking" "Shell" "Multitasking [$targetScope]" "Disabled" { Set-MultitaskingTweak -DisableSnapSuggestions $true -WhatIf:$isDryRun } "Multitasking & Snap Assist suggestions disabled." }
+        if ($chkSnapFlyout.IsChecked) { & $invokeTweakOp "Shell.DisableSnapFlyout" "Shell" "DisableSnapFlyout [$targetScope]" "Disabled" { Set-ShellSetting -SettingId "DisableSnapFlyout" -WhatIf:$isDryRun } "Snap Assist suggestions flyout disabled." }
         $progExecution.Value = 60
 
         # 5. Gaming & Performance Tweaks
-        if ($chkGameDVR.IsChecked) { Set-GameDVRPlaybackTweak -DisableGameDVR $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Gaming.GameDVR" "Gaming" "GameDVR [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Game DVR background recording disabled." }
-        if ($chkDeliveryOpt.IsChecked) { Set-DeliveryOptimizationTweak -DisableP2P $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Gaming.DeliveryOpt" "Gaming" "DeliveryOpt [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Delivery Optimization P2P disabled." }
-        if ($chkEdgeBackground.IsChecked) { Set-EdgeBackgroundTweak -DisableEdgeBackground $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Gaming.EdgeBackground" "Gaming" "EdgeBackground [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Edge background mode and Startup Boost disabled." }
-        if ($chkScheduledTasks.IsChecked) { Set-TelemetryScheduledTasksTweak -DisableTasks $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Gaming.ScheduledTasks" "Gaming" "ScheduledTasks [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Telemetry scheduled tasks disabled." }
+        if ($chkGameDVR.IsChecked) { & $invokeTweakOp "Gaming.GameDVR" "Gaming" "GameDVR [$targetScope]" "Disabled" { Set-GameDVRPlaybackTweak -DisableGameDVR $true -WhatIf:$isDryRun } "Game DVR background recording disabled." }
+        if ($chkDeliveryOpt.IsChecked) { & $invokeTweakOp "Gaming.DeliveryOpt" "Gaming" "DeliveryOpt [$targetScope]" "Disabled" { Set-DeliveryOptimizationTweak -DisableP2P $true -WhatIf:$isDryRun } "Delivery Optimization P2P disabled." }
+        if ($chkEdgeBackground.IsChecked) { & $invokeTweakOp "Gaming.EdgeBackground" "Gaming" "EdgeBackground [$targetScope]" "Disabled" { Set-EdgeBackgroundTweak -DisableEdgeBackground $true -WhatIf:$isDryRun } "Edge background mode and Startup Boost disabled." }
+        if ($chkScheduledTasks.IsChecked) { & $invokeTweakOp "Gaming.ScheduledTasks" "Gaming" "ScheduledTasks [$targetScope]" "Disabled" { Set-TelemetryScheduledTasksTweak -DisableTasks $true -WhatIf:$isDryRun } "Telemetry scheduled tasks disabled." }
         $progExecution.Value = 72
 
         # 6. System Extras
-        if ($chkConsumerFeatures.IsChecked) { Set-ConsumerFeatureTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.ConsumerFeatures" "Extras" "ConsumerFeatures [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Windows consumer features disabled." }
-        if ($chkLockScreenAds.IsChecked) { Set-LockScreenTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.LockScreenAds" "Extras" "LockScreenAds [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Lock screen promotional ads disabled." }
-        if ($chkMousePrecision.IsChecked) { Set-MousePrecisionTweak -DisableAcceleration $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.MousePrecision" "Extras" "MousePrecision [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Mouse pointer acceleration disabled (1:1 precision)." }
-        if ($chkStickyKeys.IsChecked) { Set-StickyKeysTweak -DisableShortcut $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.StickyKeys" "Extras" "StickyKeys [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Sticky Keys shortcut prompt disabled." }
-        if ($chkStorageSense.IsChecked) { Set-StorageSenseTweak -DisableStorageSense $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.StorageSense" "Extras" "StorageSense [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Storage Sense automatic deletion disabled." }
-        if ($chkSettingsHome.IsChecked) { Set-SettingsHomeTweak -DisableHomeRecommendations $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.SettingsHome" "Extras" "SettingsHome [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Settings home page recommendations & 365 ads disabled." }
-        if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { Set-WindowsSpotlightTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.DisableSpotlight" "Extras" "DisableSpotlight [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Windows Spotlight backgrounds & Action Center suggestions disabled." }
-        if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { Set-EdgeAdsTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.EdgeAds" "Extras" "EdgeAds [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Microsoft Edge newsfeed, shopping & sidebar promos disabled." }
-        if ($chkBackgroundApps -and $chkBackgroundApps.IsChecked) { Set-BackgroundAppsTweak -Disable $true -WhatIf:$isDryRun | Out-Null; $totalOps++; $successOps++; & $recordTx "Extras.BackgroundApps" "Extras" "BackgroundApps [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Background Store/UWP app wakeups disabled (Win32 apps unaffected)." }
+        if ($chkConsumerFeatures.IsChecked) { & $invokeTweakOp "Extras.ConsumerFeatures" "Extras" "ConsumerFeatures [$targetScope]" "Disabled" { Set-ConsumerFeatureTweak -Disable $true -WhatIf:$isDryRun } "Windows consumer features disabled." }
+        if ($chkLockScreenAds.IsChecked) { & $invokeTweakOp "Extras.LockScreenAds" "Extras" "LockScreenAds [$targetScope]" "Disabled" { Set-LockScreenTweak -Disable $true -WhatIf:$isDryRun } "Lock screen promotional ads disabled." }
+        if ($chkMousePrecision.IsChecked) { & $invokeTweakOp "Extras.MousePrecision" "Extras" "MousePrecision [$targetScope]" "Disabled" { Set-MousePrecisionTweak -DisableAcceleration $true -WhatIf:$isDryRun } "Mouse pointer acceleration disabled (1:1 precision)." }
+        if ($chkStickyKeys.IsChecked) { & $invokeTweakOp "Extras.StickyKeys" "Extras" "StickyKeys [$targetScope]" "Disabled" { Set-StickyKeysTweak -DisableShortcut $true -WhatIf:$isDryRun } "Sticky Keys shortcut prompt disabled." }
+        if ($chkStorageSense.IsChecked) { & $invokeTweakOp "Extras.StorageSense" "Extras" "StorageSense [$targetScope]" "Disabled" { Set-StorageSenseTweak -DisableStorageSense $true -WhatIf:$isDryRun } "Storage Sense automatic deletion disabled." }
+        if ($chkSettingsHome.IsChecked) { & $invokeTweakOp "Extras.SettingsHome" "Extras" "SettingsHome [$targetScope]" "Disabled" { Set-SettingsHomeTweak -DisableHomeRecommendations $true -WhatIf:$isDryRun } "Settings home page recommendations & 365 ads disabled." }
+        if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { & $invokeTweakOp "Extras.DisableSpotlight" "Extras" "DisableSpotlight [$targetScope]" "Disabled" { Set-WindowsSpotlightTweak -Disable $true -WhatIf:$isDryRun } "Windows Spotlight backgrounds & Action Center suggestions disabled." }
+        if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { & $invokeTweakOp "Extras.EdgeAds" "Extras" "EdgeAds [$targetScope]" "Disabled" { Set-EdgeAdsTweak -Disable $true -WhatIf:$isDryRun } "Microsoft Edge newsfeed, shopping & sidebar promos disabled." }
+        if ($chkBackgroundApps -and $chkBackgroundApps.IsChecked) { & $invokeTweakOp "Extras.BackgroundApps" "Extras" "BackgroundApps [$targetScope]" "Disabled" { Set-BackgroundAppsTweak -Disable $true -WhatIf:$isDryRun } "Background Store/UWP app wakeups disabled (Win32 apps unaffected)." }
         $progExecution.Value = 80
 
         # 7. AI Integration Suite
         if ($chkCopilotPolicy.IsChecked -or $chkCopilotAppx.IsChecked) {
-            Set-CopilotAITweak -DisableCopilot ([bool]$chkCopilotPolicy.IsChecked) -RemoveAppxPackage ([bool]$chkCopilotAppx.IsChecked) -WhatIf:$isDryRun | Out-Null
-            $totalOps++; $successOps++; & $recordTx "AI.Copilot" "AI" "Copilot [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Windows Copilot policies applied (AppX removal: $([bool]$chkCopilotAppx.IsChecked))."
+            & $invokeTweakOp "AI.Copilot" "AI" "Copilot [$targetScope]" "Disabled" { Set-CopilotAITweak -DisableCopilot ([bool]$chkCopilotPolicy.IsChecked) -RemoveAppxPackage ([bool]$chkCopilotAppx.IsChecked) -WhatIf:$isDryRun } "Windows Copilot policies applied (AppX removal: $([bool]$chkCopilotAppx.IsChecked))."
         }
         if ($chkRecallAI.IsChecked) {
-            Set-RecallAITweak -DisableRecall $true -WhatIf:$isDryRun | Out-Null
-            $totalOps++; $successOps++; & $recordTx "AI.Recall" "AI" "Recall [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Windows Recall & AI screen analysis snapshots disabled."
+            & $invokeTweakOp "AI.Recall" "AI" "Recall [$targetScope]" "Disabled" { Set-RecallAITweak -DisableRecall $true -WhatIf:$isDryRun } "Windows Recall & AI screen analysis snapshots disabled."
         }
         if ($chkEdgeAI.IsChecked -or $chkPaintAI.IsChecked -or $chkNotepadAI.IsChecked) {
-            Set-ApplicationAITweak -DisableEdgeAI ([bool]$chkEdgeAI.IsChecked) `
-                                  -DisablePaintAI ([bool]$chkPaintAI.IsChecked) `
-                                  -DisableNotepadAI ([bool]$chkNotepadAI.IsChecked) -WhatIf:$isDryRun | Out-Null
-            $totalOps++; $successOps++; & $recordTx "AI.AppFeatures" "AI" "Edge/Paint/Notepad AI [$targetScope]" "Default" "Disabled" "Success" $true $true; & $appendLog "Integrated application AI features (Edge/Paint/Notepad) updated."
+            & $invokeTweakOp "AI.AppFeatures" "AI" "Edge/Paint/Notepad AI [$targetScope]" "Disabled" {
+                Set-ApplicationAITweak -DisableEdgeAI ([bool]$chkEdgeAI.IsChecked) `
+                                      -DisablePaintAI ([bool]$chkPaintAI.IsChecked) `
+                                      -DisableNotepadAI ([bool]$chkNotepadAI.IsChecked) -WhatIf:$isDryRun
+            } "Integrated application AI features (Edge/Paint/Notepad) updated."
         }
+        $totalOps += $tweakCounts.Total
+        $successOps += $tweakCounts.Success
+        $skippedOps += $tweakCounts.Skipped
+        $failedOps += $tweakCounts.Failed
         $progExecution.Value = 88
 
         # 9. Selected Apps Removal
@@ -2261,12 +2313,21 @@ function Show-DebloaterWindow {
                         if (-not (Test-Path -Path $destPath)) {
                             New-Item -Path $destPath -Force -ErrorAction SilentlyContinue | Out-Null
                         }
-                        $props = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue
-                        if ($props) {
-                            foreach ($prop in $props.PSObject.Properties) {
-                                if ($prop.Name -notin @("PSPath", "PSParentPath", "PSChildName", "PSDrive", "PSProvider")) {
-                                    New-ItemProperty -Path $destPath -Name $prop.Name -Value $prop.Value -Force -ErrorAction SilentlyContinue | Out-Null
+                        $regKey = Get-Item -Path $p -ErrorAction SilentlyContinue
+                        if ($regKey) {
+                            foreach ($valName in $regKey.GetValueNames()) {
+                                if ([string]::IsNullOrEmpty($valName) -or $valName -eq "(default)") { continue }
+                                $kind = $regKey.GetValueKind($valName)
+                                $val = $regKey.GetValue($valName, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                                $propType = switch ($kind.ToString()) {
+                                    "DWord"        { "DWord" }
+                                    "QWord"        { "QWord" }
+                                    "Binary"       { "Binary" }
+                                    "ExpandString" { "ExpandString" }
+                                    "MultiString"  { "MultiString" }
+                                    default        { "String" }
                                 }
+                                New-ItemProperty -Path $destPath -Name $valName -Value $val -PropertyType $propType -Force -ErrorAction SilentlyContinue | Out-Null
                             }
                         }
                     }
@@ -2449,18 +2510,28 @@ function Show-DebloaterWindow {
         })
     }
 
-    # Custom Preset Profile: Export
-    if ($btnExportProfile) {
-        $btnExportProfile.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
+    # Custom Preset Profile: Export & Import Helpers
+    $invokeExportProfile = {
+        $includeApps = if ($chkExportApps) { [bool]$chkExportApps.IsChecked } else { $true }
+        $includeTweaks = if ($chkExportTweaks) { [bool]$chkExportTweaks.IsChecked } else { $true }
+        $includeOptions = if ($chkExportOptions) { [bool]$chkExportOptions.IsChecked } else { $true }
 
-            $selectedApps = [System.Collections.Generic.List[string]]::new()
+        if (-not $includeApps -and -not $includeTweaks -and -not $includeOptions) {
+            [System.Windows.MessageBox]::Show("Please select at least one category to export.", "Export Profile", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning) | Out-Null
+            return
+        }
+
+        $selectedApps = [System.Collections.Generic.List[string]]::new()
+        if ($includeApps) {
             foreach ($cb in $script:AppCheckboxes) {
                 if ($cb.IsChecked) {
                     $selectedApps.Add([string]$cb.Tag)
                 }
             }
+        }
 
+        $selectedTweaks = @{}
+        if ($includeTweaks) {
             $selectedTweaks = @{
                 Telemetry           = [bool]($chkTelemetry -and $chkTelemetry.IsChecked)
                 BingSearch          = [bool]($chkBingSearch -and $chkBingSearch.IsChecked)
@@ -2505,128 +2576,121 @@ function Show-DebloaterWindow {
                 PaintAI             = [bool]($chkPaintAI -and $chkPaintAI.IsChecked)
                 NotepadAI           = [bool]($chkNotepadAI -and $chkNotepadAI.IsChecked)
             }
+        }
 
-            $sfd = [Microsoft.Win32.SaveFileDialog]::new()
-            $sfd.Filter = "Debloat Preset Profile (*.json)|*.json"
-            $sfd.FileName = "NHWinDebloater_CustomPreset.json"
-            $sfd.Title = "Export Custom Debloat Preset Profile"
+        if ($includeOptions) {
+            $scopeOpt = if ($radioScopeCurrentUser -and $radioScopeCurrentUser.IsChecked) { "CurrentUser" } elseif ($radioScopeDefaultUser -and $radioScopeDefaultUser.IsChecked) { "DefaultUser" } else { "AllUsers" }
+            $selectedTweaks["OptionTargetScope"] = $scopeOpt
+            $selectedTweaks["OptionCreateRestorePoint"] = [bool]($chkCreateRestorePoint -and $chkCreateRestorePoint.IsChecked)
+        }
 
-            if ($sfd.ShowDialog() -eq $true) {
-                try {
-                    Export-DebloatProfile -FilePath $sfd.FileName -ProfileName "Custom Preset Profile" -SelectedApps $selectedApps.ToArray() -SelectedTweaks $selectedTweaks -AppVersion $script:AppVersion | Out-Null
-                    [System.Windows.MessageBox]::Show("Preset profile exported successfully to:`n$($sfd.FileName)", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-                } catch {
-                    [System.Windows.MessageBox]::Show("Failed to export preset profile:`n$($_.Exception.Message)", "Export Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
-                }
+        $sfd = [Microsoft.Win32.SaveFileDialog]::new()
+        $sfd.Filter = "Debloat Preset Profile (*.json)|*.json"
+        $sfd.FileName = "NHWinDebloater_CustomPreset.json"
+        $sfd.Title = "Export Custom Debloat Preset Profile"
+
+        if ($sfd.ShowDialog() -eq $true) {
+            try {
+                Export-DebloatProfile -FilePath $sfd.FileName -ProfileName "Custom Preset Profile" -SelectedApps $selectedApps.ToArray() -SelectedTweaks $selectedTweaks -AppVersion $script:AppVersion | Out-Null
+                [System.Windows.MessageBox]::Show("Preset profile exported successfully to:`n$($sfd.FileName)", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+            } catch {
+                [System.Windows.MessageBox]::Show("Failed to export preset profile:`n$($_.Exception.Message)", "Export Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
             }
-        })
+        }
     }
 
-    # Custom Preset Profile: Import
-    if ($btnImportProfile) {
-        $btnImportProfile.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
+    $invokeImportProfile = {
+        $ofd = [Microsoft.Win32.OpenFileDialog]::new()
+        $ofd.Filter = "Debloat Preset Profile (*.json)|*.json|All Files (*.*)|*.*"
+        $ofd.Title = "Import Custom Debloat Preset Profile"
 
-            $ofd = [Microsoft.Win32.OpenFileDialog]::new()
-            $ofd.Filter = "Debloat Preset Profile (*.json)|*.json|All Files (*.*)|*.*"
-            $ofd.Title = "Import Custom Debloat Preset Profile"
+        if ($ofd.ShowDialog() -eq $true) {
+            try {
+                $imported = Import-DebloatProfile -FilePath $ofd.FileName
 
-            if ($ofd.ShowDialog() -eq $true) {
-                try {
-                    $imported = Import-DebloatProfile -FilePath $ofd.FileName
-
-                    # Update Apps Checkboxes
-                    $appLookup = @{}
-                    foreach ($app in $imported.SelectedApps) {
-                        $appLookup[$app] = $true
-                    }
-                    foreach ($cb in $script:AppCheckboxes) {
-                        $appId = [string]$cb.Tag
-                        $cb.IsChecked = ($null -ne $appLookup[$appId])
-                    }
-
-                    # Update Tweaks Checkboxes
-                    $t = $imported.SelectedTweaks
-                    if ($t) {
-                        if ($chkTelemetry -and $t.ContainsKey("Telemetry")) { $chkTelemetry.IsChecked = [bool]$t["Telemetry"] }
-                        if ($chkBingSearch -and $t.ContainsKey("BingSearch")) { $chkBingSearch.IsChecked = [bool]$t["BingSearch"] }
-                        if ($chkAdvertisingId -and $t.ContainsKey("AdvertisingId")) { $chkAdvertisingId.IsChecked = [bool]$t["AdvertisingId"] }
-                        if ($chkActivityHistory -and $t.ContainsKey("ActivityHistory")) { $chkActivityHistory.IsChecked = [bool]$t["ActivityHistory"] }
-                        if ($chkTailoredExp -and $t.ContainsKey("TailoredExp")) { $chkTailoredExp.IsChecked = [bool]$t["TailoredExp"] }
-                        if ($chkShowExt -and $t.ContainsKey("ShowExt")) { $chkShowExt.IsChecked = [bool]$t["ShowExt"] }
-                        if ($chkShowHidden -and $t.ContainsKey("ShowHidden")) { $chkShowHidden.IsChecked = [bool]$t["ShowHidden"] }
-                        if ($chkLaunchToThisPC -and $t.ContainsKey("LaunchToThisPC")) { $chkLaunchToThisPC.IsChecked = [bool]$t["LaunchToThisPC"] }
-                        elseif ($chkLaunchToThisPC -and $t.ContainsKey("ExplorerThisPC")) { $chkLaunchToThisPC.IsChecked = [bool]$t["ExplorerThisPC"] }
-                        if ($chkClassicContextMenu -and $t.ContainsKey("ClassicContextMenu")) { $chkClassicContextMenu.IsChecked = [bool]$t["ClassicContextMenu"] }
-                        if ($chkHideWidgets -and $t.ContainsKey("HideWidgets")) { $chkHideWidgets.IsChecked = [bool]$t["HideWidgets"] }
-                        if ($chkHideChat -and $t.ContainsKey("HideChat")) { $chkHideChat.IsChecked = [bool]$t["HideChat"] }
-                        if ($chkEndTask -and $t.ContainsKey("EnableEndTask")) { $chkEndTask.IsChecked = [bool]$t["EnableEndTask"] }
-                        if ($chkAlignLeft -and $t.ContainsKey("AlignLeft")) { $chkAlignLeft.IsChecked = [bool]$t["AlignLeft"] }
-                        if ($chkHideOneDriveNav -and $t.ContainsKey("HideOneDriveNav")) { $chkHideOneDriveNav.IsChecked = [bool]$t["HideOneDriveNav"] }
-                        if ($chkHideGalleryNav -and $t.ContainsKey("HideGalleryNav")) { $chkHideGalleryNav.IsChecked = [bool]$t["HideGalleryNav"] }
-                        if ($chkClearStartPins -and $t.ContainsKey("ClearStartPins")) { $chkClearStartPins.IsChecked = [bool]$t["ClearStartPins"] }
-                        if ($chkHide3DObjects -and $t.ContainsKey("Hide3DObjects")) { $chkHide3DObjects.IsChecked = [bool]$t["Hide3DObjects"] }
-                        if ($chkSearchHighlights -and $t.ContainsKey("SearchHighlights")) { $chkSearchHighlights.IsChecked = [bool]$t["SearchHighlights"] }
-                        if ($chkStartRecommended -and $t.ContainsKey("StartRecommended")) { $chkStartRecommended.IsChecked = [bool]$t["StartRecommended"] }
-                        if ($chkCompactExplorer -and $t.ContainsKey("CompactExplorer")) { $chkCompactExplorer.IsChecked = [bool]$t["CompactExplorer"] }
-                        if ($chkMultitasking -and $t.ContainsKey("Multitasking")) { $chkMultitasking.IsChecked = [bool]$t["Multitasking"] }
-                        if ($chkSnapFlyout -and $t.ContainsKey("SnapFlyout")) { $chkSnapFlyout.IsChecked = [bool]$t["SnapFlyout"] }
-                        if ($chkGameDVR -and $t.ContainsKey("GameDVR")) { $chkGameDVR.IsChecked = [bool]$t["GameDVR"] }
-                        if ($chkDeliveryOpt -and $t.ContainsKey("DeliveryOpt")) { $chkDeliveryOpt.IsChecked = [bool]$t["DeliveryOpt"] }
-                        if ($chkEdgeBackground -and $t.ContainsKey("EdgeBackground")) { $chkEdgeBackground.IsChecked = [bool]$t["EdgeBackground"] }
-                        if ($chkScheduledTasks -and $t.ContainsKey("ScheduledTasks")) { $chkScheduledTasks.IsChecked = [bool]$t["ScheduledTasks"] }
-                        if ($chkConsumerFeatures -and $t.ContainsKey("ConsumerFeatures")) { $chkConsumerFeatures.IsChecked = [bool]$t["ConsumerFeatures"] }
-                        if ($chkLockScreenAds -and $t.ContainsKey("LockScreenAds")) { $chkLockScreenAds.IsChecked = [bool]$t["LockScreenAds"] }
-                        if ($chkMousePrecision -and $t.ContainsKey("MousePrecision")) { $chkMousePrecision.IsChecked = [bool]$t["MousePrecision"] }
-                        if ($chkStickyKeys -and $t.ContainsKey("StickyKeys")) { $chkStickyKeys.IsChecked = [bool]$t["StickyKeys"] }
-                        if ($chkStorageSense -and $t.ContainsKey("StorageSense")) { $chkStorageSense.IsChecked = [bool]$t["StorageSense"] }
-                        if ($chkSettingsHome -and $t.ContainsKey("SettingsHome")) { $chkSettingsHome.IsChecked = [bool]$t["SettingsHome"] }
-                        if ($chkDisableSpotlight -and $t.ContainsKey("DisableSpotlight")) { $chkDisableSpotlight.IsChecked = [bool]$t["DisableSpotlight"] }
-                        if ($chkEdgeAds -and $t.ContainsKey("EdgeAds")) { $chkEdgeAds.IsChecked = [bool]$t["EdgeAds"] }
-                        if ($chkBackgroundApps -and $t.ContainsKey("BackgroundApps")) { $chkBackgroundApps.IsChecked = [bool]$t["BackgroundApps"] }
-                        if ($chkCopilotPolicy -and $t.ContainsKey("CopilotPolicy")) { $chkCopilotPolicy.IsChecked = [bool]$t["CopilotPolicy"] }
-                        if ($chkCopilotAppx -and $t.ContainsKey("CopilotAppx")) { $chkCopilotAppx.IsChecked = [bool]$t["CopilotAppx"] }
-                        if ($chkRecallAI -and $t.ContainsKey("RecallAI")) { $chkRecallAI.IsChecked = [bool]$t["RecallAI"] }
-                        if ($chkEdgeAI -and $t.ContainsKey("EdgeAI")) { $chkEdgeAI.IsChecked = [bool]$t["EdgeAI"] }
-                        if ($chkPaintAI -and $t.ContainsKey("PaintAI")) { $chkPaintAI.IsChecked = [bool]$t["PaintAI"] }
-                        if ($chkNotepadAI -and $t.ContainsKey("NotepadAI")) { $chkNotepadAI.IsChecked = [bool]$t["NotepadAI"] }
-                    }
-
-                    & $syncPrivacyDropdownFromTweaks
-                    & $syncShellDropdownFromTweaks
-                    & $syncGamingDropdownFromTweaks
-                    & $syncExtrasDropdownFromTweaks
-                    & $syncAIDropdownFromTweaks
-                    & $syncFeaturesDropdownFromTweaks
-                    & $updateLiveImpactSummary
-                    & $updateStageView 2
-
-                    [System.Windows.MessageBox]::Show("Preset profile '$($imported.ProfileName)' loaded successfully!`n$($imported.SelectedApps.Count) Apps and $($imported.SelectedTweaks.Count) Tweaks configured.", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-                } catch {
-                    [System.Windows.MessageBox]::Show("Failed to import preset profile:`n$($_.Exception.Message)", "Import Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
+                # Update Apps Checkboxes
+                $appLookup = @{}
+                foreach ($app in $imported.SelectedApps) {
+                    $appLookup[$app] = $true
                 }
+                foreach ($cb in $script:AppCheckboxes) {
+                    $appId = [string]$cb.Tag
+                    $cb.IsChecked = ($null -ne $appLookup[$appId])
+                }
+
+                # Update Tweaks & Options Checkboxes
+                $t = $imported.SelectedTweaks
+                if ($t) {
+                    if ($chkTelemetry -and $t.ContainsKey("Telemetry")) { $chkTelemetry.IsChecked = [bool]$t["Telemetry"] }
+                    if ($chkBingSearch -and $t.ContainsKey("BingSearch")) { $chkBingSearch.IsChecked = [bool]$t["BingSearch"] }
+                    if ($chkAdvertisingId -and $t.ContainsKey("AdvertisingId")) { $chkAdvertisingId.IsChecked = [bool]$t["AdvertisingId"] }
+                    if ($chkActivityHistory -and $t.ContainsKey("ActivityHistory")) { $chkActivityHistory.IsChecked = [bool]$t["ActivityHistory"] }
+                    if ($chkTailoredExp -and $t.ContainsKey("TailoredExp")) { $chkTailoredExp.IsChecked = [bool]$t["TailoredExp"] }
+                    if ($chkShowExt -and $t.ContainsKey("ShowExt")) { $chkShowExt.IsChecked = [bool]$t["ShowExt"] }
+                    if ($chkShowHidden -and $t.ContainsKey("ShowHidden")) { $chkShowHidden.IsChecked = [bool]$t["ShowHidden"] }
+                    if ($chkLaunchToThisPC -and $t.ContainsKey("LaunchToThisPC")) { $chkLaunchToThisPC.IsChecked = [bool]$t["LaunchToThisPC"] }
+                    elseif ($chkLaunchToThisPC -and $t.ContainsKey("ExplorerThisPC")) { $chkLaunchToThisPC.IsChecked = [bool]$t["ExplorerThisPC"] }
+                    if ($chkClassicContextMenu -and $t.ContainsKey("ClassicContextMenu")) { $chkClassicContextMenu.IsChecked = [bool]$t["ClassicContextMenu"] }
+                    if ($chkHideWidgets -and $t.ContainsKey("HideWidgets")) { $chkHideWidgets.IsChecked = [bool]$t["HideWidgets"] }
+                    if ($chkHideChat -and $t.ContainsKey("HideChat")) { $chkHideChat.IsChecked = [bool]$t["HideChat"] }
+                    if ($chkEndTask -and $t.ContainsKey("EnableEndTask")) { $chkEndTask.IsChecked = [bool]$t["EnableEndTask"] }
+                    if ($chkAlignLeft -and $t.ContainsKey("AlignLeft")) { $chkAlignLeft.IsChecked = [bool]$t["AlignLeft"] }
+                    if ($chkHideOneDriveNav -and $t.ContainsKey("HideOneDriveNav")) { $chkHideOneDriveNav.IsChecked = [bool]$t["HideOneDriveNav"] }
+                    if ($chkHideGalleryNav -and $t.ContainsKey("HideGalleryNav")) { $chkHideGalleryNav.IsChecked = [bool]$t["HideGalleryNav"] }
+                    if ($chkClearStartPins -and $t.ContainsKey("ClearStartPins")) { $chkClearStartPins.IsChecked = [bool]$t["ClearStartPins"] }
+                    if ($chkHide3DObjects -and $t.ContainsKey("Hide3DObjects")) { $chkHide3DObjects.IsChecked = [bool]$t["Hide3DObjects"] }
+                    if ($chkSearchHighlights -and $t.ContainsKey("SearchHighlights")) { $chkSearchHighlights.IsChecked = [bool]$t["SearchHighlights"] }
+                    if ($chkStartRecommended -and $t.ContainsKey("StartRecommended")) { $chkStartRecommended.IsChecked = [bool]$t["StartRecommended"] }
+                    if ($chkCompactExplorer -and $t.ContainsKey("CompactExplorer")) { $chkCompactExplorer.IsChecked = [bool]$t["CompactExplorer"] }
+                    if ($chkMultitasking -and $t.ContainsKey("Multitasking")) { $chkMultitasking.IsChecked = [bool]$t["Multitasking"] }
+                    if ($chkSnapFlyout -and $t.ContainsKey("SnapFlyout")) { $chkSnapFlyout.IsChecked = [bool]$t["SnapFlyout"] }
+                    if ($chkGameDVR -and $t.ContainsKey("GameDVR")) { $chkGameDVR.IsChecked = [bool]$t["GameDVR"] }
+                    if ($chkDeliveryOpt -and $t.ContainsKey("DeliveryOpt")) { $chkDeliveryOpt.IsChecked = [bool]$t["DeliveryOpt"] }
+                    if ($chkEdgeBackground -and $t.ContainsKey("EdgeBackground")) { $chkEdgeBackground.IsChecked = [bool]$t["EdgeBackground"] }
+                    if ($chkScheduledTasks -and $t.ContainsKey("ScheduledTasks")) { $chkScheduledTasks.IsChecked = [bool]$t["ScheduledTasks"] }
+                    if ($chkConsumerFeatures -and $t.ContainsKey("ConsumerFeatures")) { $chkConsumerFeatures.IsChecked = [bool]$t["ConsumerFeatures"] }
+                    if ($chkLockScreenAds -and $t.ContainsKey("LockScreenAds")) { $chkLockScreenAds.IsChecked = [bool]$t["LockScreenAds"] }
+                    if ($chkMousePrecision -and $t.ContainsKey("MousePrecision")) { $chkMousePrecision.IsChecked = [bool]$t["MousePrecision"] }
+                    if ($chkStickyKeys -and $t.ContainsKey("StickyKeys")) { $chkStickyKeys.IsChecked = [bool]$t["StickyKeys"] }
+                    if ($chkStorageSense -and $t.ContainsKey("StorageSense")) { $chkStorageSense.IsChecked = [bool]$t["StorageSense"] }
+                    if ($chkSettingsHome -and $t.ContainsKey("SettingsHome")) { $chkSettingsHome.IsChecked = [bool]$t["SettingsHome"] }
+                    if ($chkDisableSpotlight -and $t.ContainsKey("DisableSpotlight")) { $chkDisableSpotlight.IsChecked = [bool]$t["DisableSpotlight"] }
+                    if ($chkEdgeAds -and $t.ContainsKey("EdgeAds")) { $chkEdgeAds.IsChecked = [bool]$t["EdgeAds"] }
+                    if ($chkBackgroundApps -and $t.ContainsKey("BackgroundApps")) { $chkBackgroundApps.IsChecked = [bool]$t["BackgroundApps"] }
+                    if ($chkCopilotPolicy -and $t.ContainsKey("CopilotPolicy")) { $chkCopilotPolicy.IsChecked = [bool]$t["CopilotPolicy"] }
+                    if ($chkCopilotAppx -and $t.ContainsKey("CopilotAppx")) { $chkCopilotAppx.IsChecked = [bool]$t["CopilotAppx"] }
+                    if ($chkRecallAI -and $t.ContainsKey("RecallAI")) { $chkRecallAI.IsChecked = [bool]$t["RecallAI"] }
+                    if ($chkEdgeAI -and $t.ContainsKey("EdgeAI")) { $chkEdgeAI.IsChecked = [bool]$t["EdgeAI"] }
+                    if ($chkPaintAI -and $t.ContainsKey("PaintAI")) { $chkPaintAI.IsChecked = [bool]$t["PaintAI"] }
+                    if ($chkNotepadAI -and $t.ContainsKey("NotepadAI")) { $chkNotepadAI.IsChecked = [bool]$t["NotepadAI"] }
+                    if ($t.ContainsKey("OptionTargetScope")) {
+                        switch ($t["OptionTargetScope"]) {
+                            "CurrentUser" { if ($radioScopeCurrentUser) { $radioScopeCurrentUser.IsChecked = $true } }
+                            "DefaultUser" { if ($radioScopeDefaultUser) { $radioScopeDefaultUser.IsChecked = $true } }
+                            default       { if ($radioScopeAllUsers) { $radioScopeAllUsers.IsChecked = $true } }
+                        }
+                    }
+                    if ($t.ContainsKey("OptionCreateRestorePoint")) {
+                        $rpVal = [bool]$t["OptionCreateRestorePoint"]
+                        if ($chkCreateRestorePoint) { $chkCreateRestorePoint.IsChecked = $rpVal }
+                        if ($chkPrefRestorePoint) { $chkPrefRestorePoint.IsChecked = $rpVal }
+                    }
+                }
+
+                & $syncPrivacyDropdownFromTweaks
+                & $syncShellDropdownFromTweaks
+                & $syncGamingDropdownFromTweaks
+                & $syncExtrasDropdownFromTweaks
+                & $syncAIDropdownFromTweaks
+                & $syncFeaturesDropdownFromTweaks
+                & $updateLiveImpactSummary
+                & $updateStageView 2
+
+                [System.Windows.MessageBox]::Show("Preset profile '$($imported.ProfileName)' loaded successfully!`n$($imported.SelectedApps.Count) Apps and $($imported.SelectedTweaks.Count) Tweaks configured.", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+            } catch {
+                [System.Windows.MessageBox]::Show("Failed to import preset profile:`n$($_.Exception.Message)", "Import Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
             }
-        })
-    }
-
-    # Shortcut Navigation to Stage 5 Restore Panel
-    $jumpToRestore = {
-        $script:CameFromRestoreShortcut = $true
-        & $updateStageView 5
-    }
-
-    if ($btnHeaderRestore) {
-        $btnHeaderRestore.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $jumpToRestore
-        })
-    }
-
-    if ($btnStage1Restore) {
-        $btnStage1Restore.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $jumpToRestore
-        })
+        }
     }
 
     # Selective Scope Helpers & Handlers
@@ -2897,12 +2961,6 @@ function Show-DebloaterWindow {
         }
     }
 
-    if ($btnHeaderReinstallApps) {
-        $btnHeaderReinstallApps.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $openReinstallModal
-        })
-    }
     if ($btnActionReinstallApps) {
         $btnActionReinstallApps.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
@@ -2981,21 +3039,7 @@ function Show-DebloaterWindow {
         $window.Close()
     })
 
-    # Window Caption Controls (Minimize, Maximize / Restore, Close)
-    $btnMin = $window.FindName("BtnMinimize")
-    if ($btnMin) {
-        $btnMin.Add_Click({ $window.WindowState = [System.Windows.WindowState]::Minimized })
-    }
-    $btnMax = $window.FindName("BtnMaximize")
-    if ($btnMax) {
-        $btnMax.Add_Click({
-            if ($window.WindowState -eq [System.Windows.WindowState]::Maximized) {
-                $window.WindowState = [System.Windows.WindowState]::Normal
-            } else {
-                $window.WindowState = [System.Windows.WindowState]::Maximized
-            }
-        })
-    }
+    # Window Close Control
     $btnClose = $window.FindName("BtnClose")
     if ($btnClose) {
         $btnClose.Add_Click({ $window.Close() })
@@ -3088,6 +3132,28 @@ function Show-DebloaterWindow {
     if ($radioThemeAuto) { $radioThemeAuto.Add_Click({ & $applyTheme "Auto" }) }
     if ($radioThemeDark) { $radioThemeDark.Add_Click({ & $applyTheme "Dark" }) }
     if ($radioThemeLight) { $radioThemeLight.Add_Click({ & $applyTheme "Light" }) }
+
+    # Preferences Safety & Behavior Checkboxes Wiring
+    if ($chkPrefRestorePoint) {
+        $syncPrefRestorePoint = {
+            if ($chkCreateRestorePoint) {
+                $chkCreateRestorePoint.IsChecked = [bool]$chkPrefRestorePoint.IsChecked
+            }
+        }
+        $chkPrefRestorePoint.Add_Checked($syncPrefRestorePoint)
+        $chkPrefRestorePoint.Add_Unchecked($syncPrefRestorePoint)
+    }
+    if ($chkPrefRippleEffects) {
+        $syncPrefRipple = {
+            $window.Resources["RippleVisibility"] = if ($chkPrefRippleEffects.IsChecked) {
+                [System.Windows.Visibility]::Visible
+            } else {
+                [System.Windows.Visibility]::Collapsed
+            }
+        }
+        $chkPrefRippleEffects.Add_Checked($syncPrefRipple)
+        $chkPrefRippleEffects.Add_Unchecked($syncPrefRipple)
+    }
 
     # Multi-Language Engine Wiring
     $cmbLanguage = $window.FindName("CmbLanguage")
@@ -3183,9 +3249,7 @@ function Show-DebloaterWindow {
         $btnActionLoadProfile.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            if ($btnImportProfile) {
-                $btnImportProfile.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-            }
+            & $invokeImportProfile
         })
     }
     if ($btnActionSaveProfile) {
@@ -3258,9 +3322,7 @@ function Show-DebloaterWindow {
         $btnConfirmSaveProfile.Add_Click({
             param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
             $modalSaveProfile.Visibility = [System.Windows.Visibility]::Collapsed
-            if ($btnExportProfile) {
-                $btnExportProfile.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-            }
+            & $invokeExportProfile
         })
     }
 
@@ -3371,12 +3433,16 @@ function Show-DebloaterWindow {
         }
     } catch {}
 
-    # Window Closing & Closed Handlers: Guaranteed clean exit & temp purge
+    # Window Closing & Closed Handlers: Guaranteed clean exit & optional temp purge
     $cleanTempAction = {
         try {
             if ($script:ConsoleHwnd -and $script:ConsoleHwnd -ne [System.IntPtr]::Zero) {
                 # SW_RESTORE = 9
                 [Win32Utils.Win32ShowWindowConsole]::ShowWindow($script:ConsoleHwnd, 9) | Out-Null
+            }
+            if ($chkPrefCleanTempExit -and -not $chkPrefCleanTempExit.IsChecked) {
+                Write-DebloatLog -Message "Temporary file cleanup on exit skipped per user preference." -Level "INFO" -NoConsole
+                return
             }
             Write-Host "Cleaning temporary files..." -ForegroundColor Cyan
             Write-DebloatLog -Message "Cleaning temporary files on exit..." -Level "INFO" -NoConsole

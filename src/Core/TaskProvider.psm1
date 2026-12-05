@@ -155,8 +155,8 @@ function Disable-TelemetryScheduledTask {
         }
     }
 
-    $backup = Backup-ScheduledTaskXml -TaskPath $TaskPath -TaskName $TaskName -BackupDirectory $BackupDirectory
-    if (-not $backup.Exists) {
+    $existingTask = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue
+    if (-not $existingTask) {
         return [PSCustomObject]@{
             TaskPath   = $TaskPath
             TaskName   = $TaskName
@@ -167,7 +167,9 @@ function Disable-TelemetryScheduledTask {
     }
 
     if ($PSCmdlet.ShouldProcess("Scheduled Task: $TaskPath$TaskName", "Disable Task (XML backed up)")) {
+        $backup = $null
         try {
+            $backup = Backup-ScheduledTaskXml -TaskPath $TaskPath -TaskName $TaskName -BackupDirectory $BackupDirectory
             Disable-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop | Out-Null
             $after = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue
             $verified = ($null -ne $after -and [string]$after.State -eq "Disabled")
@@ -186,17 +188,18 @@ function Disable-TelemetryScheduledTask {
                 TaskName   = $TaskName
                 Status     = "Error: $($_.Exception.Message)"
                 Verified   = $false
-                BackupFile = $backup.BackupFile
+                BackupFile = if ($backup) { $backup.BackupFile } else { $null }
             }
         }
     }
 
     return [PSCustomObject]@{
-        TaskPath   = $TaskPath
-        TaskName   = $TaskName
-        Status     = "Preview"
-        Verified   = $false
-        BackupFile = $backup.BackupFile
+        TaskPath      = $TaskPath
+        TaskName      = $TaskName
+        Status        = "Preview"
+        Verified      = $false
+        BackupFile    = $null
+        PreviousState = [string]$existingTask.State
     }
 }
 

@@ -181,7 +181,10 @@ function Invoke-SessionRollback {
         [string]$CategoryFilter,
 
         [Parameter(Mandatory = $false)]
-        [switch]$ForceOverwrite
+        [switch]$ForceOverwrite,
+
+        [Parameter(Mandatory = $false)]
+        [scriptblock]$RestoreAction
     )
 
     if ([string]::IsNullOrWhiteSpace($SessionsDirectory)) {
@@ -203,9 +206,25 @@ function Invoke-SessionRollback {
     if ($records.Count -gt 1) {
         $records = @($records[($records.Count - 1)..0])
     }
+    $restoreCmdAvailable = [bool](Get-Command -Name "Restore-TypedRegistryEntry" -ErrorAction SilentlyContinue)
     $itemResults = [System.Collections.Generic.List[PSCustomObject]]::new()
     foreach ($rec in $records) {
-        $res = Invoke-ItemRollback -Record $rec -ForceOverwrite:$ForceOverwrite -WhatIf:$WhatIfPreference
+        $actionToUse = $RestoreAction
+        if (-not $actionToUse -and $restoreCmdAvailable -and $rec.previousState -and
+            $rec.previousState.PSObject.Properties["Path"] -and $rec.previousState.PSObject.Properties["Name"]) {
+            $actionToUse = {
+                param($record)
+                $rb = Restore-TypedRegistryEntry -PreviousState $record.previousState -ExpectedAppliedValue $record.requestedState -ForceOverwrite:$ForceOverwrite -Confirm:$false
+                if ($rb.Status -like "Error:*") {
+                    throw $rb.Status
+                }
+                if ($rb.Status -eq "Conflict") {
+                    throw "Conflict detected restoring '$($record.target)'."
+                }
+                return $rb
+            }
+        }
+        $res = Invoke-ItemRollback -Record $rec -ForceOverwrite:$ForceOverwrite -RestoreAction $actionToUse -WhatIf:$WhatIfPreference
         $itemResults.Add($res)
     }
 

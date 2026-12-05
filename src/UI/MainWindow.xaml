@@ -8,7 +8,7 @@
     WindowStyle="None"
     AllowsTransparency="True"
     Background="Transparent"
-    Foreground="#F8FAFC"
+    Foreground="{DynamicResource TextPrimary}"
     FontFamily="Segoe UI, Arial"
     TextOptions.TextFormattingMode="Display"
     TextOptions.TextRenderingMode="ClearType">
@@ -37,6 +37,7 @@
         <SolidColorBrush x:Key="TextPrimary" Color="#F8FAFC"/>
         <SolidColorBrush x:Key="TextSecondary" Color="#94A3B8"/>
         <SolidColorBrush x:Key="TextTertiary" Color="#64748B"/>
+        <Visibility x:Key="RippleVisibility">Visible</Visibility>
 
         <!-- Crisp SVG Vector Icon Geometries -->
         <Geometry x:Key="IconAppGrid">M4,4H10V10H4V4M14,4H20V10H14V4M4,14H10V20H4V14M14,14H20V20H14V14Z</Geometry>
@@ -68,9 +69,9 @@
 
         <!-- Interactive Preset Card Styles with Material 3 Elevations -->
         <Style x:Key="PresetCardBorder" TargetType="Border">
-            <Setter Property="Background" Value="#131926"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceCard}"/>
             <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="BorderBrush" Value="#232D42"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Effect">
@@ -81,13 +82,13 @@
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="BorderBrush" Value="#0EA5E9"/>
-                    <Setter Property="Background" Value="#1A2234"/>
+                    <Setter Property="Background" Value="{DynamicResource SurfaceElevated}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="PresetCardRecommendedBorder" TargetType="Border">
-            <Setter Property="Background" Value="#131926"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceCard}"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="BorderBrush" Value="#0EA5E9"/>
             <Setter Property="BorderThickness" Value="2"/>
@@ -100,20 +101,20 @@
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="BorderBrush" Value="#38BDF8"/>
-                    <Setter Property="Background" Value="#1A2234"/>
+                    <Setter Property="Background" Value="{DynamicResource SurfaceElevated}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <!-- Material Pill Button Style (CornerRadius 9) with Ripple & Tactile Click -->
         <Style x:Key="ModernBtn" TargetType="Button">
-            <Setter Property="Background" Value="#1A2234"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceElevated}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Padding" Value="14,7"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#232D42"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -125,7 +126,7 @@
                                 </Border.RenderTransform>
                                 <Grid>
                                     <!-- Expanding radial ripple wave -->
-                                    <Ellipse x:Name="ripple" Width="10" Height="10" Fill="#FFFFFF" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse x:Name="ripple" Width="10" Height="10" Fill="#FFFFFF" Opacity="0" Visibility="{DynamicResource RippleVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                                         <Ellipse.RenderTransform>
                                             <ScaleTransform ScaleX="1" ScaleY="1"/>
                                         </Ellipse.RenderTransform>
@@ -158,6 +159,14 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
+                            <EventTrigger RoutedEvent="Button.MouseLeave">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.12"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="border" Property="Opacity" Value="0.4"/>
                             </Trigger>
@@ -170,7 +179,7 @@
         <!-- Windows 11 Native Fluent Caption Buttons -->
         <Style x:Key="CaptionBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Width" Value="36"/>
             <Setter Property="Height" Value="30"/>
@@ -185,10 +194,10 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="btnBorder" Property="Background" Value="#222C42"/>
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="btnBorder" Property="Background" Value="#1A2234"/>
+                                <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource SurfaceElevated}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -232,7 +241,7 @@
                                 </Border.RenderTransform>
                                 <Grid>
                                     <!-- Expanding radial ripple wave -->
-                                    <Ellipse x:Name="ripple" Width="10" Height="10" Fill="#FFFFFF" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse x:Name="ripple" Width="10" Height="10" Fill="#FFFFFF" Opacity="0" Visibility="{DynamicResource RippleVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                                         <Ellipse.RenderTransform>
                                             <ScaleTransform ScaleX="1" ScaleY="1"/>
                                         </Ellipse.RenderTransform>
@@ -265,6 +274,14 @@
                                     </Storyboard>
                                 </BeginStoryboard>
                             </EventTrigger>
+                            <EventTrigger RoutedEvent="Button.MouseLeave">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.12"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="border" Property="Opacity" Value="0.4"/>
                             </Trigger>
@@ -276,7 +293,7 @@
 
         <!-- Modern Rounded Material CheckBox (CornerRadius 5, vector checkmark, #0EA5E9 fill) -->
         <Style x:Key="ModernCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -289,7 +306,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Border x:Name="CheckBorder" Grid.Column="0" Width="18" Height="18" CornerRadius="5" Background="#131926" BorderBrush="#334155" BorderThickness="1.5" VerticalAlignment="Center">
+                            <Border x:Name="CheckBorder" Grid.Column="0" Width="18" Height="18" CornerRadius="5" Background="{DynamicResource SurfaceCard}" BorderBrush="#334155" BorderThickness="1.5" VerticalAlignment="Center">
                                 <Path x:Name="CheckMark" Data="M3.5,9.5 L7.5,13.5 L14.5,5.5" Stroke="#FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Margin="2" Visibility="Collapsed"/>
                             </Border>
                             <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
@@ -297,7 +314,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="CheckBorder" Property="BorderBrush" Value="#0EA5E9"/>
-                                <Setter TargetName="CheckBorder" Property="Background" Value="#1A2234"/>
+                                <Setter TargetName="CheckBorder" Property="Background" Value="{DynamicResource SurfaceElevated}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="CheckBorder" Property="Background" Value="#0EA5E9"/>
@@ -325,10 +342,48 @@
         <!-- Global CheckBox Style -->
         <Style TargetType="CheckBox" BasedOn="{StaticResource ModernCheckBox}"/>
 
+        <!-- Dark Material RadioButton Style -->
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="OuterCircle" Grid.Column="0" Width="16" Height="16" CornerRadius="8" Background="{DynamicResource SurfaceCard}" BorderBrush="#334155" BorderThickness="1.5" VerticalAlignment="Center">
+                                <Ellipse x:Name="InnerDot" Width="8" Height="8" Fill="#0EA5E9" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="OuterCircle" Property="BorderBrush" Value="#0EA5E9"/>
+                                <Setter TargetName="OuterCircle" Property="Background" Value="{DynamicResource SurfaceElevated}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="OuterCircle" Property="BorderBrush" Value="#38BDF8"/>
+                                <Setter TargetName="InnerDot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="OuterCircle" Property="Opacity" Value="0.4"/>
+                                <Setter Property="Foreground" Value="#64748B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Crisp Dark Material ComboBox Style (Fixes washed Aero2 system template on Windows 11) -->
         <Style x:Key="DarkComboBoxStyle" TargetType="ComboBox">
-            <Setter Property="Background" Value="#131926"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceCard}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="BorderBrush" Value="#38BDF8"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
@@ -357,7 +412,7 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="#1A2234"/>
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceElevated}"/>
                                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
@@ -374,7 +429,7 @@
                                               HorizontalAlignment="Left">
                                 <ContentPresenter.Resources>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#F8FAFC"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                                     </Style>
                                 </ContentPresenter.Resources>
                             </ContentPresenter>
@@ -388,7 +443,7 @@
                                       SnapsToDevicePixels="True"
                                       MinWidth="{TemplateBinding ActualWidth}"
                                       MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                    <Border x:Name="DropDownBorder" Background="#131926" BorderThickness="1" BorderBrush="#38BDF8" CornerRadius="6" Margin="0,2,0,0">
+                                    <Border x:Name="DropDownBorder" Background="{DynamicResource SurfaceCard}" BorderThickness="1" BorderBrush="#38BDF8" CornerRadius="6" Margin="0,2,0,0">
                                         <ScrollViewer Margin="2" SnapsToDevicePixels="True">
                                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
                                         </ScrollViewer>
@@ -401,7 +456,7 @@
             </Setter>
         </Style>
 
-        <!-- Slim 6px Dark ScrollBar Style -->
+        <!-- Slim 6px Dark ScrollBar Style (Vertical & Horizontal) -->
         <Style TargetType="ScrollBar">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#334155"/>
@@ -437,15 +492,28 @@
                                 </Track.Thumb>
                             </Track>
                         </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Orientation" Value="Horizontal">
+                                <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="MinWidth" Value="0"/>
+                    <Setter Property="Height" Value="6"/>
+                    <Setter Property="MinHeight" Value="6"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Rounded Gradient ProgressBar (CornerRadius 4, Height 8) -->
         <Style TargetType="ProgressBar">
             <Setter Property="Height" Value="8"/>
-            <Setter Property="Background" Value="#1A2234"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceElevated}"/>
             <Setter Property="Foreground">
                 <Setter.Value>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -471,9 +539,9 @@
 
         <!-- Dark Material Multi-Select Dropdown ToggleButton (CornerRadius 10) -->
         <Style x:Key="ModernDropdownToggle" TargetType="ToggleButton">
-            <Setter Property="Background" Value="#1A2234"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceElevated}"/>
             <Setter Property="Foreground" Value="#38BDF8"/>
-            <Setter Property="BorderBrush" Value="#232D42"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -488,13 +556,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#232D42"/>
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource CardBorder}"/>
                                 <Setter TargetName="border" Property="BorderBrush" Value="#0EA5E9"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#232D42"/>
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource CardBorder}"/>
                                 <Setter TargetName="border" Property="BorderBrush" Value="#38BDF8"/>
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -518,8 +586,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="btnBorder" Property="Background" Value="#232D42"/>
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                                <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource CardBorder}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -530,7 +598,7 @@
         <!-- Crisp TabItem Styling with Dark Material Active Underline -->
         <Style TargetType="TabItem">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Padding" Value="14,8"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -542,12 +610,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
-                                <Setter TargetName="tabBorder" Property="Background" Value="#1A2234"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                <Setter TargetName="tabBorder" Property="Background" Value="{DynamicResource SurfaceElevated}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter Property="Foreground" Value="#38BDF8"/>
-                                <Setter TargetName="tabBorder" Property="Background" Value="#131926"/>
+                                <Setter TargetName="tabBorder" Property="Background" Value="{DynamicResource SurfaceCard}"/>
                                 <Setter TargetName="tabBorder" Property="BorderBrush" Value="#0EA5E9"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -557,7 +625,7 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="14" Background="#0B0F17" BorderBrush="#2A3346" BorderThickness="1" ClipToBounds="True">
+    <Border CornerRadius="14" Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" ClipToBounds="True">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="74"/>  <!-- Header -->
@@ -567,7 +635,7 @@
             </Grid.RowDefinitions>
 
         <!-- 1. Header Bar with Accent Shimmer & Status Flourish -->
-        <Border Grid.Row="0" Background="#131926" BorderBrush="#232D42" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1">
             <Grid>
                 <Grid Margin="24,0">
                     <Grid.ColumnDefinitions>
@@ -598,12 +666,12 @@
 
                         <StackPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="NH Win Debloater" FontWeight="Bold" FontSize="18" Foreground="#F8FAFC"/>
+                                <TextBlock Text="NH Win Debloater" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource TextPrimary}"/>
                                 <Border x:Name="BadgeVersion" CornerRadius="4" Background="#0284C7" Margin="10,2,0,2" Padding="6,1">
-                                    <TextBlock x:Name="TxtVersion" Text="v1.4.9" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock x:Name="TxtVersion" Text="v1.4.10" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
                                 </Border>
                             </StackPanel>
-                            <TextBlock Text="Less Bloat. Better Windows. Built for performance." FontSize="12" Foreground="#94A3B8"/>
+                            <TextBlock Text="Less Bloat. Better Windows. Built for performance." FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -612,7 +680,7 @@
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,16,0">
                             <TextBlock x:Name="TxtHardwareSpecs" Text="Detecting PC Configuration..." FontSize="12" FontWeight="SemiBold" Foreground="#38BDF8" HorizontalAlignment="Right"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3,0,0">
-                                <TextBlock x:Name="TxtOsCaption" Text="Windows 11 Pro" FontSize="11" Foreground="#94A3B8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtOsCaption" Text="Windows 11 Pro" FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                 <Ellipse x:Name="DotElevationStatus" Width="7" Height="7" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                 <TextBlock x:Name="TxtElevationStatus" Text="Elevated Administrator" FontSize="11" Foreground="#10B981" VerticalAlignment="Center"/>
                             </StackPanel>
@@ -626,19 +694,19 @@
                                     <Path Data="{StaticResource IconHeart}" Fill="#EF4444" Width="13" Height="13" Stretch="Uniform"/>
                                 </Button>
                                 <Popup x:Name="PopupSupport" PlacementTarget="{Binding ElementName=BtnSupport}" Placement="Bottom" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                    <Border Background="#131926" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="10" Width="310" Padding="14" Margin="0,6,0,0">
+                                    <Border Background="{DynamicResource SurfaceCard}" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="10" Width="310" Padding="14" Margin="0,6,0,0">
                                         <Border.Effect>
                                             <DropShadowEffect Color="#000000" BlurRadius="18" Opacity="0.5" ShadowDepth="4"/>
                                         </Border.Effect>
                                         <StackPanel>
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                                 <Path Data="{StaticResource IconHeart}" Fill="#EF4444" Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="Support NH Win Debloater" FontWeight="Bold" FontSize="13" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Support NH Win Debloater" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                             </StackPanel>
-                                            <TextBlock Text="Support independent open-source development by Nadeem (NH Digital)." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                            <TextBlock Text="Support independent open-source development by Nadeem (NH Digital)." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                             <Button x:Name="BtnSupportOneTime" Style="{StaticResource ModernBtn}" Margin="0,0,0,6" Background="#1E293B">
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                    <TextBlock Text="♥  One-Time Tip (Razorpay)" FontSize="11" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+                                                    <TextBlock Text="♥  One-Time Tip (Razorpay)" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button x:Name="BtnSupportMonthly" Style="{StaticResource ModernBtn}" Background="#1E293B">
@@ -653,16 +721,16 @@
 
                             <!-- 2. Settings (⚙ Preferences) -->
                             <Button x:Name="BtnPreferences" Style="{StaticResource CaptionBtn}" ToolTip="Preferences &amp; Color Theme" WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,0,4,0">
-                                <Path Data="{StaticResource IconGear}" Fill="#94A3B8" Width="13" Height="13" Stretch="Uniform"/>
+                                <Path Data="{StaticResource IconGear}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="13" Stretch="Uniform"/>
                             </Button>
 
                             <!-- 3. 3-Line Menu (☰ Quick Actions) -->
                             <Grid Margin="0,0,4,0">
                                 <Button x:Name="BtnQuickActions" Style="{StaticResource CaptionBtn}" ToolTip="Quick Actions Menu" WindowChrome.IsHitTestVisibleInChrome="True">
-                                    <Path Data="{StaticResource IconMenu}" Fill="#94A3B8" Width="13" Height="13" Stretch="Uniform"/>
+                                    <Path Data="{StaticResource IconMenu}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="13" Stretch="Uniform"/>
                                 </Button>
                                 <Popup x:Name="PopupQuickActions" PlacementTarget="{Binding ElementName=BtnQuickActions}" Placement="Bottom" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                    <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Width="260" Padding="8" Margin="0,6,0,0">
+                                    <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Width="260" Padding="8" Margin="0,6,0,0">
                                         <Border.Effect>
                                             <DropShadowEffect Color="#000000" BlurRadius="18" Opacity="0.5" ShadowDepth="4"/>
                                         </Border.Effect>
@@ -670,31 +738,31 @@
                                             <Button x:Name="BtnActionLoadProfile" Style="{StaticResource DropdownActionBtn}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconFolder}" Fill="#38BDF8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="Load JSON Profile" FontSize="12" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Load JSON Profile" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button x:Name="BtnActionSaveProfile" Style="{StaticResource DropdownActionBtn}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconFileText}" Fill="#38BDF8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="Save JSON Profile" FontSize="12" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Save JSON Profile" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button x:Name="BtnActionRecoveryRollback" Style="{StaticResource DropdownActionBtn}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconShieldLock}" Fill="#10B981" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="Recovery &amp; Rollback" FontSize="12" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Recovery &amp; Rollback" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button x:Name="BtnActionReinstallApps" Style="{StaticResource DropdownActionBtn}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconAppGrid}" Fill="#38BDF8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="Reinstall Built-in Apps" FontSize="12" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Reinstall Built-in Apps" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
-                                            <Border Height="1" Background="#232D42" Margin="4,4"/>
+                                            <Border Height="1" Background="{DynamicResource CardBorder}" Margin="4,4"/>
                                             <Button x:Name="BtnActionWikiDocs" Style="{StaticResource DropdownActionBtn}">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconLayersFeatures}" Fill="#94A3B8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                                    <Path Data="{StaticResource IconLayersFeatures}" Fill="{DynamicResource TextSecondary}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
                                                     <TextBlock Text="Documentation" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
@@ -706,7 +774,7 @@
                                             </Button>
                                             <Button x:Name="BtnActionOpenLogs" Style="{StaticResource DropdownActionBtn}">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconRefresh}" Fill="#94A3B8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                                    <Path Data="{StaticResource IconRefresh}" Fill="{DynamicResource TextSecondary}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
                                                     <TextBlock Text="Open Session Logs" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
@@ -723,7 +791,7 @@
 
                             <!-- 4. Close (✕) -->
                             <Button x:Name="BtnClose" Style="{StaticResource CaptionCloseBtn}" ToolTip="Close" WindowChrome.IsHitTestVisibleInChrome="True">
-                                <Path Data="{StaticResource IconClose}" Fill="#94A3B8" Width="10" Height="10" Stretch="Uniform"/>
+                                <Path Data="{StaticResource IconClose}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="10" Height="10" Stretch="Uniform"/>
                             </Button>
                         </StackPanel>
                     </StackPanel>
@@ -755,10 +823,10 @@
         </Border>
 
         <!-- 2. Material Stepper Pill Bar across Stages 1-5 -->
-        <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#232D42" BorderThickness="0,0,0,1" Padding="24,0">
+        <Border Grid.Row="1" Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="24,0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <!-- Pill 1 -->
-                <Border x:Name="PillStage1" CornerRadius="15" Background="#1A2234" BorderBrush="#0EA5E9" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
+                <Border x:Name="PillStage1" CornerRadius="15" Background="{DynamicResource SurfaceElevated}" BorderBrush="#0EA5E9" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border x:Name="BadgeStep1" Width="18" Height="18" CornerRadius="9" Background="#0EA5E9" Margin="0,0,8,0">
                             <TextBlock x:Name="TxtStepNum1" Text="1" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -770,10 +838,10 @@
                 <TextBlock Text="›" Foreground="#475569" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" VerticalAlignment="Center"/>
 
                 <!-- Pill 2 -->
-                <Border x:Name="PillStage2" CornerRadius="15" Background="#131926" BorderBrush="#232D42" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
+                <Border x:Name="PillStage2" CornerRadius="15" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border x:Name="BadgeStep2" Width="18" Height="18" CornerRadius="9" Background="#222C42" Margin="0,0,8,0">
-                            <TextBlock x:Name="TxtStepNum2" Text="2" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtStepNum2" Text="2" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <Path x:Name="CheckStep2" Data="{StaticResource IconCheckCircle}" Fill="#10B981" Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center"/>
                         <TextBlock x:Name="StepTag2" Text="2. Apps &amp; Bloatware" FontWeight="Normal" Foreground="#64748B" FontSize="12" VerticalAlignment="Center"/>
@@ -782,10 +850,10 @@
                 <TextBlock Text="›" Foreground="#475569" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" VerticalAlignment="Center"/>
 
                 <!-- Pill 3 -->
-                <Border x:Name="PillStage3" CornerRadius="15" Background="#131926" BorderBrush="#232D42" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
+                <Border x:Name="PillStage3" CornerRadius="15" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border x:Name="BadgeStep3" Width="18" Height="18" CornerRadius="9" Background="#222C42" Margin="0,0,8,0">
-                            <TextBlock x:Name="TxtStepNum3" Text="3" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtStepNum3" Text="3" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <Path x:Name="CheckStep3" Data="{StaticResource IconCheckCircle}" Fill="#10B981" Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center"/>
                         <TextBlock x:Name="StepTag3" Text="3. Review &amp; Summary" FontWeight="Normal" Foreground="#64748B" FontSize="12" VerticalAlignment="Center"/>
@@ -794,10 +862,10 @@
                 <TextBlock Text="›" Foreground="#475569" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" VerticalAlignment="Center"/>
 
                 <!-- Pill 4 -->
-                <Border x:Name="PillStage4" CornerRadius="15" Background="#131926" BorderBrush="#232D42" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
+                <Border x:Name="PillStage4" CornerRadius="15" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="12,4" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border x:Name="BadgeStep4" Width="18" Height="18" CornerRadius="9" Background="#222C42" Margin="0,0,8,0">
-                            <TextBlock x:Name="TxtStepNum4" Text="4" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtStepNum4" Text="4" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <Path x:Name="CheckStep4" Data="{StaticResource IconCheckCircle}" Fill="#10B981" Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center"/>
                         <TextBlock x:Name="StepTag4" Text="4. Execution" FontWeight="Normal" Foreground="#64748B" FontSize="12" VerticalAlignment="Center"/>
@@ -806,10 +874,10 @@
                 <TextBlock Text="›" Foreground="#475569" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" VerticalAlignment="Center"/>
 
                 <!-- Pill 5 -->
-                <Border x:Name="PillStage5" CornerRadius="15" Background="#131926" BorderBrush="#232D42" BorderThickness="1" Padding="12,4">
+                <Border x:Name="PillStage5" CornerRadius="15" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="12,4">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border x:Name="BadgeStep5" Width="18" Height="18" CornerRadius="9" Background="#222C42" Margin="0,0,8,0">
-                            <TextBlock x:Name="TxtStepNum5" Text="5" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtStepNum5" Text="5" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <Path x:Name="CheckStep5" Data="{StaticResource IconCheckCircle}" Fill="#10B981" Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center"/>
                         <TextBlock x:Name="StepTag5" Text="5. Summary" FontWeight="Normal" Foreground="#64748B" FontSize="12" VerticalAlignment="Center"/>
@@ -873,18 +941,18 @@
                                 </Border.Effect>
                             </Border>
                             <!-- Center Accent Sparkle -->
-                            <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Width="14" Height="14" CornerRadius="7" Background="#0B0F17" BorderBrush="#38BDF8" BorderThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Width="14" Height="14" CornerRadius="7" Background="{DynamicResource BgDark}" BorderBrush="#38BDF8" BorderThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Grid>
 
                         <!-- Welcome Heading & Subtitle -->
-                        <TextBlock x:Name="TxtWelcomeHeading" Text="Welcome to NH Win Debloater" FontSize="26" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                        <TextBlock x:Name="TxtWelcomeSubtitle" Text="Streamline Windows, reclaim memory, and keep full control in a few clicks." FontSize="14" Foreground="#94A3B8" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,24"/>
+                        <TextBlock x:Name="TxtWelcomeHeading" Text="Welcome to NH Win Debloater" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="TxtWelcomeSubtitle" Text="Streamline Windows, reclaim memory, and keep full control in a few clicks." FontSize="14" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,24"/>
 
                         <!-- Target User Scope Bar -->
-                        <Border Background="#131926" CornerRadius="20" BorderBrush="#232D42" BorderThickness="1" Padding="16,8" HorizontalAlignment="Center" Margin="0,0,0,26">
+                        <Border Background="{DynamicResource SurfaceCard}" CornerRadius="20" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="16,8" HorizontalAlignment="Center" Margin="0,0,0,26">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Target Scope:" FontWeight="Bold" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                                <RadioButton x:Name="RadioScopeAllUsers" Content="All Users (Recommended)" IsChecked="True" GroupName="ScopeGroup" Foreground="#F8FAFC" FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Target Scope:" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <RadioButton x:Name="RadioScopeAllUsers" Content="All Users (Recommended)" IsChecked="True" GroupName="ScopeGroup" Foreground="{DynamicResource TextPrimary}" FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
                                 <RadioButton x:Name="RadioScopeCurrentUser" Content="Current User Only" GroupName="ScopeGroup" Foreground="#CBD5E1" FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
                                 <RadioButton x:Name="RadioScopeDefaultUser" Content="Default User / Sysprep" GroupName="ScopeGroup" Foreground="#CBD5E1" FontSize="12" VerticalAlignment="Center"/>
                             </StackPanel>
@@ -908,7 +976,7 @@
                             </Button>
 
                             <!-- 2. Custom Tuning -->
-                            <Button x:Name="BtnCustomTuning" Style="{StaticResource ModernBtn}" Height="64" MinWidth="270" Background="#1A2234" BorderBrush="#0EA5E9" BorderThickness="1.5" Padding="20,10">
+                            <Button x:Name="BtnCustomTuning" Style="{StaticResource ModernBtn}" Height="64" MinWidth="270" Background="{DynamicResource SurfaceElevated}" BorderBrush="#0EA5E9" BorderThickness="1.5" Padding="20,10">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
@@ -916,8 +984,8 @@
                                     </Grid.ColumnDefinitions>
                                     <Path x:Name="IconCustomTuning" Data="{StaticResource IconLayersFeatures}" Fill="#38BDF8" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,14,0"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock x:Name="TxtCustomTuningTitle" Text="Custom Tuning" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                        <TextBlock x:Name="TxtCustomTuningDesc" Text="Tailor apps, privacy, explorer, gaming &amp; AI" FontSize="11" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="TxtCustomTuningTitle" Text="Custom Tuning" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock x:Name="TxtCustomTuningDesc" Text="Tailor apps, privacy, explorer, gaming &amp; AI" FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Grid>
                             </Button>
@@ -956,17 +1024,17 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Refine Packages &amp; System Tweaks" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
-                        <TextBlock Text="Configure bloatware removals, privacy policies, shell options, and system tweaks." FontSize="13" Foreground="#94A3B8"/>
+                        <TextBlock Text="Refine Packages &amp; System Tweaks" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Configure bloatware removals, privacy policies, shell options, and system tweaks." FontSize="13" Foreground="{DynamicResource TextSecondary}"/>
                     </StackPanel>
 
                     <!-- Live Badges & Filter Box -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- Live Selection Counter Pill -->
-                        <Border x:Name="BadgeGlobalSelection" Background="#1A2234" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,0,8,0">
+                        <Border x:Name="BadgeGlobalSelection" Background="{DynamicResource SurfaceElevated}" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,0,8,0">
                             <StackPanel Orientation="Horizontal">
                                 <Path x:Name="IconGlobalSelection" Data="{StaticResource IconAppGrid}" Fill="#38BDF8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtGlobalSelectionSummary" Text="84 Apps • 18 Tweaks selected" FontSize="11" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtGlobalSelectionSummary" Text="84 Apps • 18 Tweaks selected" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
@@ -979,11 +1047,33 @@
                         </Border>
 
                         <!-- App Search Filter -->
-                        <TextBox x:Name="TxtAppFilter" Width="180" Height="30" VerticalContentAlignment="Center" Padding="8,0" Background="#1A2234" Foreground="#F8FAFC" BorderBrush="#334155"/>
+                        <TextBox x:Name="TxtAppFilter" Width="190" Height="30" VerticalContentAlignment="Center" Padding="8,0" Background="{DynamicResource SurfaceElevated}" Foreground="{DynamicResource TextPrimary}" CaretBrush="#38BDF8" BorderBrush="#334155" BorderThickness="1">
+                            <TextBox.Template>
+                                <ControlTemplate TargetType="TextBox">
+                                    <Border x:Name="SearchBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
+                                        <Grid>
+                                            <ScrollViewer x:Name="PART_ContentHost" Margin="6,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="SearchWatermark" Text="Search apps..." Foreground="{DynamicResource TextSecondary}" Opacity="0.65" FontSize="12" Margin="10,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter TargetName="SearchWatermark" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="SearchBorder" Property="BorderBrush" Value="#0EA5E9"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="SearchBorder" Property="BorderBrush" Value="#38BDF8"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </TextBox.Template>
+                        </TextBox>
                     </StackPanel>
                 </Grid>
 
-                <TabControl x:Name="TabStage2Controls" Grid.Row="1" Background="#131926" BorderBrush="#232D42" Foreground="#F8FAFC">
+                <TabControl x:Name="TabStage2Controls" Grid.Row="1" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" Foreground="{DynamicResource TextPrimary}">
                     <TabControl.RenderTransform>
                         <TransformGroup>
                             <TranslateTransform Y="0"/>
@@ -996,7 +1086,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconAppGrid}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TabHeaderApps" Text="1. Apps &amp; Bloatware" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                <Border Background="{DynamicResource SurfaceElevated}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
                                     <TextBlock x:Name="TxtTabAppsCount" Text="84" FontSize="10" FontWeight="Bold" Foreground="#38BDF8"/>
                                 </Border>
                             </StackPanel>
@@ -1019,7 +1109,7 @@
 
                                 <!-- Custom Dark Material Multi-Select Dropdown -->
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Categories:" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Categories:" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <Grid>
                                         <ToggleButton x:Name="ToggleAppCategories" Style="{StaticResource ModernDropdownToggle}" MinWidth="260">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -1027,8 +1117,8 @@
                                                 <Path Data="{StaticResource IconChevronDown}" Fill="#38BDF8" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </ToggleButton>
-                                        <Popup x:Name="PopupAppCategories" PlacementTarget="{Binding ElementName=ToggleAppCategories}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleAppCategories}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                            <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="280">
+                                        <Popup x:Name="PopupAppCategories" PlacementTarget="{Binding ElementName=ToggleAppCategories}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleAppCategories, Mode=TwoWay}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
+                                            <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="280">
                                                 <Border.RenderTransform>
                                                     <TransformGroup>
                                                         <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
@@ -1063,7 +1153,7 @@
                                                     <CheckBox x:Name="ChkCatOem" Style="{StaticResource ModernCheckBox}" Content="OEM &amp; Third-Party Bloat" IsChecked="False"/>
                                                     <CheckBox x:Name="ChkCatXbox" Style="{StaticResource ModernCheckBox}" Content="Xbox &amp; Gaming Packages" IsChecked="False"/>
                                                     <CheckBox x:Name="ChkCatMedia" Style="{StaticResource ModernCheckBox}" Content="News, Weather &amp; Media" IsChecked="False"/>
-                                                    <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
+                                                    <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
                                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                         <Button x:Name="BtnCatSelectAll" Style="{StaticResource ModernBtn}" Content="Check All" Padding="8,2" Margin="0,0,6,0"/>
                                                         <Button x:Name="BtnCatClear" Style="{StaticResource ModernBtn}" Content="Clear" Padding="8,2"/>
@@ -1102,7 +1192,7 @@
 
                             <TextBlock x:Name="TxtAppsSummary" Grid.Row="1" Text="Showing 84 apps selected for removal" VerticalAlignment="Center" FontSize="12" Foreground="#38BDF8" Margin="0,0,0,8"/>
 
-                            <Border Grid.Row="2" Background="#0B0F17" CornerRadius="6" BorderBrush="#232D42" BorderThickness="1">
+                            <Border Grid.Row="2" Background="{DynamicResource BgDark}" CornerRadius="6" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1">
                                 <ScrollViewer x:Name="ScrollAppsList" VerticalScrollBarVisibility="Auto">
                                     <ItemsControl x:Name="ListAppsContainer" Margin="10"/>
                                 </ScrollViewer>
@@ -1116,7 +1206,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconShieldLock}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="2. Privacy &amp; Search" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                <Border Background="{DynamicResource SurfaceElevated}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
                                     <TextBlock x:Name="TxtTabPrivacyCount" Text="5/5" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
                                 </Border>
                             </StackPanel>
@@ -1142,8 +1232,8 @@
                                             <Path Data="{StaticResource IconChevronDown}" Fill="#38BDF8" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </ToggleButton>
-                                    <Popup x:Name="PopupPrivacyPresets" PlacementTarget="{Binding ElementName=TogglePrivacyPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=TogglePrivacyPresets}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                        <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
+                                    <Popup x:Name="PopupPrivacyPresets" PlacementTarget="{Binding ElementName=TogglePrivacyPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=TogglePrivacyPresets, Mode=TwoWay}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
+                                        <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
                                             <Border.RenderTransform>
                                                 <TransformGroup>
                                                     <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
@@ -1176,7 +1266,7 @@
                                                 <CheckBox x:Name="ChkPrivSearch" Style="{StaticResource ModernCheckBox}" Content="Web Search &amp; Bing in Start" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkPrivActivity" Style="{StaticResource ModernCheckBox}" Content="Activity History &amp; Feedback" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkPrivAds" Style="{StaticResource ModernCheckBox}" Content="Advertising ID &amp; Tailored Experiences" IsChecked="True"/>
-                                                <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
+                                                <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                     <Button x:Name="BtnPrivSelectAll" Style="{StaticResource ModernBtn}" Content="Check All" Padding="8,2" Margin="0,0,6,0"/>
                                                     <Button x:Name="BtnPrivClear" Style="{StaticResource ModernBtn}" Content="Clear" Padding="8,2"/>
@@ -1265,7 +1355,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconDesktopExplorer}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="3. Taskbar &amp; Explorer" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                <Border Background="{DynamicResource SurfaceElevated}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
                                     <TextBlock x:Name="TxtTabShellCount" Text="10/15" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
                                 </Border>
                             </StackPanel>
@@ -1291,8 +1381,8 @@
                                             <Path Data="{StaticResource IconChevronDown}" Fill="#38BDF8" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </ToggleButton>
-                                    <Popup x:Name="PopupShellPresets" PlacementTarget="{Binding ElementName=ToggleShellPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleShellPresets}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                        <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
+                                    <Popup x:Name="PopupShellPresets" PlacementTarget="{Binding ElementName=ToggleShellPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleShellPresets, Mode=TwoWay}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
+                                        <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
                                             <Border.RenderTransform>
                                                 <TransformGroup>
                                                     <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
@@ -1324,7 +1414,7 @@
                                                 <CheckBox x:Name="ChkShellClean" Style="{StaticResource ModernCheckBox}" Content="Clean Desktop (Widgets/Chat Off)" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkShellPowerUser" Style="{StaticResource ModernCheckBox}" Content="Power-User View (Ext/Hidden/Compact)" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkShellTaskbar" Style="{StaticResource ModernCheckBox}" Content="Taskbar Tweaks (Left Align/End Task)" IsChecked="True"/>
-                                                <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
+                                                <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                     <Button x:Name="BtnShellSelectAll" Style="{StaticResource ModernBtn}" Content="Check All" Padding="8,2" Margin="0,0,6,0"/>
                                                     <Button x:Name="BtnShellClear" Style="{StaticResource ModernBtn}" Content="Clear" Padding="8,2"/>
@@ -1425,20 +1515,20 @@
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkAlignLeft" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Align Taskbar icons to Left (Classic Windows Layout)" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkHideOneDriveNav" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Hide OneDrive folder from File Explorer Navigation Pane" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -1465,10 +1555,10 @@
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkCompactExplorer" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Enable Compact View in File Explorer (Tighter classic item padding)" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="SAFE" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="SAFE" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -1485,40 +1575,40 @@
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkSnapFlyout" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Disable Snap Layouts flyout on window maximize button" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkHideGalleryNav" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Hide Gallery from File Explorer Navigation Pane" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkClearStartPins" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Clear default Start Menu pinned bloat tiles (backs up start2.bin first)" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkHide3DObjects" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Hide legacy 3D Objects folder from This PC (Windows 10)" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -1534,7 +1624,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconGamepadGaming}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="4. Gaming &amp; Performance" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                <Border Background="{DynamicResource SurfaceElevated}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
                                     <TextBlock x:Name="TxtTabGamingCount" Text="4/4" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
                                 </Border>
                             </StackPanel>
@@ -1560,8 +1650,8 @@
                                             <Path Data="{StaticResource IconChevronDown}" Fill="#38BDF8" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </ToggleButton>
-                                    <Popup x:Name="PopupGamingPresets" PlacementTarget="{Binding ElementName=ToggleGamingPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleGamingPresets}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                        <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
+                                    <Popup x:Name="PopupGamingPresets" PlacementTarget="{Binding ElementName=ToggleGamingPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleGamingPresets, Mode=TwoWay}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
+                                        <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
                                             <Border.RenderTransform>
                                                 <TransformGroup>
                                                     <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
@@ -1593,7 +1683,7 @@
                                                 <CheckBox x:Name="ChkGamingDVR" Style="{StaticResource ModernCheckBox}" Content="Game DVR &amp; Background Capture" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkGamingBackground" Style="{StaticResource ModernCheckBox}" Content="Background Apps &amp; Edge Startup" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkGamingOptimization" Style="{StaticResource ModernCheckBox}" Content="Delivery Optimization &amp; CEIP Tasks" IsChecked="True"/>
-                                                <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
+                                                <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                     <Button x:Name="BtnGamingSelectAll" Style="{StaticResource ModernBtn}" Content="Check All" Padding="8,2" Margin="0,0,6,0"/>
                                                     <Button x:Name="BtnGamingClear" Style="{StaticResource ModernBtn}" Content="Clear" Padding="8,2"/>
@@ -1672,7 +1762,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconSettingsExtras}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="5. System Extras" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                <Border Background="{DynamicResource SurfaceElevated}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
                                     <TextBlock x:Name="TxtTabExtrasCount" Text="5/9" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
                                 </Border>
                             </StackPanel>
@@ -1698,8 +1788,8 @@
                                             <Path Data="{StaticResource IconChevronDown}" Fill="#38BDF8" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </ToggleButton>
-                                    <Popup x:Name="PopupExtrasPresets" PlacementTarget="{Binding ElementName=ToggleExtrasPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleExtrasPresets}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                        <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
+                                    <Popup x:Name="PopupExtrasPresets" PlacementTarget="{Binding ElementName=ToggleExtrasPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleExtrasPresets, Mode=TwoWay}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
+                                        <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
                                             <Border.RenderTransform>
                                                 <TransformGroup>
                                                     <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
@@ -1732,7 +1822,7 @@
                                                 <CheckBox x:Name="ChkExtrasDesktop" Style="{StaticResource ModernCheckBox}" Content="Classic Context Menu &amp; Mouse Precision" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkExtrasAccessibility" Style="{StaticResource ModernCheckBox}" Content="Disable Sticky Keys Shortcut" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkExtrasPower" Style="{StaticResource ModernCheckBox}" Content="Storage Sense &amp; Spotlight" IsChecked="False"/>
-                                                <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
+                                                <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                     <Button x:Name="BtnExtrasSelectAll" Style="{StaticResource ModernBtn}" Content="Check All" Padding="8,2" Margin="0,0,6,0"/>
                                                     <Button x:Name="BtnExtrasClear" Style="{StaticResource ModernBtn}" Content="Clear" Padding="8,2"/>
@@ -1823,20 +1913,20 @@
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkDisableSpotlight" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Disable Windows Spotlight backgrounds &amp; Action Center suggestions" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <CheckBox x:Name="ChkEdgeAds" Grid.Column="0" Style="{StaticResource ModernCheckBox}" Content="Disable Microsoft Edge newsfeed, shopping &amp; sidebar promo suggestions" IsChecked="False"/>
-                                        <Border Grid.Column="1" Background="#1A2234" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Background="{DynamicResource SurfaceElevated}" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="#94A3B8" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                <Path Data="{StaticResource IconSettingsExtras}" Fill="{DynamicResource TextSecondary}" Width="9" Height="9" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="OPTIONAL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -1861,7 +1951,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconSparklesAI}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="6. AI Integration" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Border Background="#1A2234" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                <Border Background="{DynamicResource SurfaceElevated}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
                                     <TextBlock x:Name="TxtTabAICount" Text="6/6" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
                                 </Border>
                             </StackPanel>
@@ -1887,8 +1977,8 @@
                                             <Path Data="{StaticResource IconChevronDown}" Fill="#38BDF8" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </ToggleButton>
-                                    <Popup x:Name="PopupAIPresets" PlacementTarget="{Binding ElementName=ToggleAIPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleAIPresets}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                        <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
+                                    <Popup x:Name="PopupAIPresets" PlacementTarget="{Binding ElementName=ToggleAIPresets}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleAIPresets, Mode=TwoWay}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
+                                        <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
                                             <Border.RenderTransform>
                                                 <TransformGroup>
                                                     <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
@@ -1920,7 +2010,7 @@
                                                 <CheckBox x:Name="ChkAISystem" Style="{StaticResource ModernCheckBox}" Content="System AI (Copilot &amp; Recall)" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkAIEdge" Style="{StaticResource ModernCheckBox}" Content="Edge Browser AI (Sidebar &amp; Compose)" IsChecked="True"/>
                                                 <CheckBox x:Name="ChkAIApps" Style="{StaticResource ModernCheckBox}" Content="App AI (Paint Cocreator &amp; Notepad AI)" IsChecked="True"/>
-                                                <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
+                                                <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                     <Button x:Name="BtnAISelectAll" Style="{StaticResource ModernBtn}" Content="Check All" Padding="8,2" Margin="0,0,6,0"/>
                                                     <Button x:Name="BtnAIClear" Style="{StaticResource ModernBtn}" Content="Clear" Padding="8,2"/>
@@ -1980,7 +2070,7 @@
                                         </Border>
                                     </Grid>
 
-                                    <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,12,0,12"/>
+                                    <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,12,0,12"/>
                                     <TextBlock Text="Integrated Application AI Features:" FontSize="13" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,8"/>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -2036,12 +2126,12 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                    <TextBlock Text="Deployment &amp; Pre-Apply Summary" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
-                    <TextBlock Text="Review your target scope, safety safeguards, and queued optimizations before applying." FontSize="13" Foreground="#94A3B8"/>
+                    <TextBlock Text="Deployment &amp; Pre-Apply Summary" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="Review your target scope, safety safeguards, and queued optimizations before applying." FontSize="13" Foreground="{DynamicResource TextSecondary}"/>
                 </StackPanel>
 
                 <!-- Live Target Scope & Execution Plan Card -->
-                <Border Grid.Row="1" Background="#131926" CornerRadius="8" BorderBrush="#232D42" BorderThickness="1" Padding="14,10" Margin="0,0,0,10">
+                <Border Grid.Row="1" Background="{DynamicResource SurfaceCard}" CornerRadius="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="14,10" Margin="0,0,0,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -2049,12 +2139,12 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                <TextBlock Text="Target Scope: " FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                                <TextBlock Text="Target Scope: " FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock x:Name="TxtStage3Scope" Text="All Users (System-wide)" FontSize="12" FontWeight="Bold" Foreground="#38BDF8"/>
-                                <TextBlock Text=" • Execution: " FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8" Margin="8,0,0,0"/>
+                                <TextBlock Text=" • Execution: " FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="8,0,0,0"/>
                                 <TextBlock x:Name="TxtStage3Mode" Text="Live System Optimization" FontSize="12" FontWeight="Bold" Foreground="#10B981"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtStage3Summary" Text="84 Apps &amp; Bloatware • 18 System Tweaks Queued (102 Operations)" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+                            <TextBlock x:Name="TxtStage3Summary" Text="84 Apps &amp; Bloatware • 18 System Tweaks Queued (102 Operations)" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                         </StackPanel>
                         <Border Grid.Column="1" x:Name="BadgeStage3Impact" Background="#064E3B" BorderBrush="#059669" BorderThickness="1" CornerRadius="6" Padding="12,6" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
@@ -2066,7 +2156,7 @@
                 </Border>
 
                 <!-- Safety Safeguards & Deployment Options -->
-                <Border Grid.Row="2" Background="#131926" CornerRadius="8" BorderBrush="#232D42" BorderThickness="1" Padding="14,10" Margin="0,0,0,10">
+                <Border Grid.Row="2" Background="{DynamicResource SurfaceCard}" CornerRadius="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="14,10" Margin="0,0,0,10">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -2084,7 +2174,7 @@
                 </Border>
 
                 <!-- Change Queue Inspection & Simulation Box -->
-                <Border Grid.Row="3" Background="#0B0F17" CornerRadius="8" BorderBrush="#232D42" BorderThickness="1" Padding="12">
+                <Border Grid.Row="3" Background="{DynamicResource BgDark}" CornerRadius="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -2099,7 +2189,7 @@
                             </Button>
                             <TextBlock x:Name="TxtDryRunStatus" Text="Click to inspect all queued operations before applying." VerticalAlignment="Center" FontSize="12" Foreground="#38BDF8"/>
                         </StackPanel>
-                        <TextBox x:Name="TxtDryRunLog" Grid.Row="1" IsReadOnly="True" VerticalScrollBarVisibility="Auto" Background="#0B0F17" Foreground="#E2E8F0" FontFamily="Consolas, Lucida Console" FontSize="12" BorderThickness="0" Padding="8"/>
+                        <TextBox x:Name="TxtDryRunLog" Grid.Row="1" IsReadOnly="True" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgDark}" Foreground="#E2E8F0" FontFamily="Consolas, Lucida Console" FontSize="12" BorderThickness="0" Padding="8"/>
                     </Grid>
                 </Border>
             </Grid>
@@ -2119,14 +2209,14 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Margin="0,0,0,14">
-                    <TextBlock Text="Applying Optimizations &amp; Debloating" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
+                    <TextBlock Text="Applying Optimizations &amp; Debloating" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                     <TextBlock x:Name="TxtProgressStatus" Text="Processing queue..." FontSize="13" Foreground="#38BDF8"/>
                 </StackPanel>
 
-                <ProgressBar x:Name="ProgExecution" Grid.Row="1" Height="8" Background="#1A2234" Foreground="#0EA5E9" Margin="0,0,0,16"/>
+                <ProgressBar x:Name="ProgExecution" Grid.Row="1" Height="8" Background="{DynamicResource SurfaceElevated}" Foreground="#0EA5E9" Margin="0,0,0,16"/>
 
-                <Border Grid.Row="2" Background="#0B0F17" CornerRadius="8" BorderBrush="#232D42" BorderThickness="1" Padding="14">
-                    <TextBox x:Name="TxtLiveLog" IsReadOnly="True" VerticalScrollBarVisibility="Auto" Background="#0B0F17" Foreground="#E2E8F0" FontFamily="Consolas, Lucida Console" FontSize="12" BorderThickness="0"/>
+                <Border Grid.Row="2" Background="{DynamicResource BgDark}" CornerRadius="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="14">
+                    <TextBox x:Name="TxtLiveLog" IsReadOnly="True" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgDark}" Foreground="#E2E8F0" FontFamily="Consolas, Lucida Console" FontSize="12" BorderThickness="0"/>
                 </Border>
             </Grid>
 
@@ -2146,7 +2236,7 @@
 
                 <StackPanel Grid.Row="0" Margin="0,0,0,14">
                     <TextBlock Text="Optimization Complete!" FontSize="20" FontWeight="Bold" Foreground="#10B981"/>
-                    <TextBlock Text="All selected debloating steps, registry policies, and tweaks have executed." FontSize="13" Foreground="#94A3B8"/>
+                    <TextBlock Text="All selected debloating steps, registry policies, and tweaks have executed." FontSize="13" Foreground="{DynamicResource TextSecondary}"/>
                 </StackPanel>
 
                 <Grid Grid.Row="1" ClipToBounds="False">
@@ -2162,29 +2252,29 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Background="#131926" CornerRadius="8" Padding="16" Margin="0,0,8,0">
+                        <Border Grid.Column="0" Background="{DynamicResource SurfaceCard}" CornerRadius="8" Padding="16" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="Total Tasks Processed" FontSize="12" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="TxtStatTotal" Text="0" FontSize="26" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                <TextBlock Text="Total Tasks Processed" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock x:Name="TxtStatTotal" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="1" Background="#131926" CornerRadius="8" Padding="16" Margin="4,0,4,0">
+                        <Border Grid.Column="1" Background="{DynamicResource SurfaceCard}" CornerRadius="8" Padding="16" Margin="4,0,4,0">
                             <StackPanel>
-                                <TextBlock Text="Successfully Applied" FontSize="12" Foreground="#94A3B8"/>
+                                <TextBlock Text="Successfully Applied" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock x:Name="TxtStatSuccess" Text="0" FontSize="26" FontWeight="Bold" Foreground="#10B981"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="2" Background="#131926" CornerRadius="8" Padding="16" Margin="8,0,0,0">
+                        <Border Grid.Column="2" Background="{DynamicResource SurfaceCard}" CornerRadius="8" Padding="16" Margin="8,0,0,0">
                             <StackPanel>
-                                <TextBlock Text="Skipped / Safeguarded" FontSize="12" Foreground="#94A3B8"/>
+                                <TextBlock Text="Skipped / Safeguarded" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock x:Name="TxtStatSkipped" Text="0" FontSize="26" FontWeight="Bold" Foreground="#38BDF8"/>
                             </StackPanel>
                         </Border>
                     </Grid>
 
-                    <Border Grid.Row="1" Background="#131926" CornerRadius="8" BorderBrush="#232D42" BorderThickness="1" Padding="18" ClipToBounds="False">
+                    <Border Grid.Row="1" Background="{DynamicResource SurfaceCard}" CornerRadius="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="18" ClipToBounds="False">
                         <StackPanel ClipToBounds="False">
-                            <TextBlock Text="Recommended Next Steps:" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,0,0,10"/>
+                            <TextBlock Text="Recommended Next Steps:" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10"/>
                             <TextBlock Text="• Restart Windows Explorer to immediately refresh Taskbar and desktop icons." FontSize="13" Foreground="#CBD5E1" Margin="0,2"/>
                             <TextBlock Text="• For complete policy enforcement across Explorer and system settings, a system reboot or sign-out is recommended." FontSize="13" Foreground="#CBD5E1" Margin="0,2"/>
                             <TextBlock Text="• Review session execution log file or backup snapshots at any time." FontSize="13" Foreground="#CBD5E1" Margin="0,2"/>
@@ -2217,7 +2307,7 @@
                             </StackPanel>
 
                             <!-- Registry Snapshots & 1-Click Rollback Manager Card -->
-                            <Border Background="#0B0F17" CornerRadius="8" BorderBrush="#232D42" BorderThickness="1" Padding="14" ClipToBounds="False">
+                            <Border Background="{DynamicResource BgDark}" CornerRadius="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="14" ClipToBounds="False">
                                 <Grid ClipToBounds="False">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
@@ -2227,7 +2317,7 @@
                                     </Grid.RowDefinitions>
                                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
                                         <Path Data="{StaticResource IconShieldLock}" Fill="#38BDF8" Width="13" Height="13" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Registry Snapshots &amp; Selective Rollback Manager" FontWeight="Bold" FontSize="13" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Registry Snapshots &amp; Selective Rollback Manager" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <Grid Grid.Row="1" Margin="0,0,0,8" ClipToBounds="False">
                                         <Grid.ColumnDefinitions>
@@ -2235,14 +2325,14 @@
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <ComboBox x:Name="CboRegistrySnapshots" Grid.Column="0" Height="32" MinHeight="32" MaxDropDownHeight="240" Background="#1E1E2E" Foreground="#F8FAFC" BorderBrush="#3B4261" BorderThickness="1" Margin="0,0,8,0" VerticalContentAlignment="Center" FontSize="11">
+                                        <ComboBox x:Name="CboRegistrySnapshots" Grid.Column="0" Height="32" MinHeight="32" MaxDropDownHeight="240" Background="#1E1E2E" Foreground="{DynamicResource TextPrimary}" BorderBrush="#3B4261" BorderThickness="1" Margin="0,0,8,0" VerticalContentAlignment="Center" FontSize="11">
                                             <ComboBox.ItemContainerStyle>
                                                 <Style TargetType="ComboBoxItem">
                                                     <Setter Property="Background" Value="#1E1E2E"/>
-                                                    <Setter Property="Foreground" Value="#F8FAFC"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                                                     <Setter Property="Padding" Value="8,6"/>
                                                     <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                                    <Setter Property="BorderBrush" Value="#232D42"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
                                                     <Style.Triggers>
                                                         <Trigger Property="IsHighlighted" Value="True">
                                                             <Setter Property="Background" Value="#0EA5E9"/>
@@ -2269,8 +2359,8 @@
                                                     <Path Data="{StaticResource IconChevronDown}" Fill="#38BDF8" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </ToggleButton>
-                                            <Popup x:Name="PopupSelectiveRestore" PlacementTarget="{Binding ElementName=ToggleSelectiveRestore}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleSelectiveRestore}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
-                                                <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
+                                            <Popup x:Name="PopupSelectiveRestore" PlacementTarget="{Binding ElementName=ToggleSelectiveRestore}" Placement="Bottom" IsOpen="{Binding IsChecked, ElementName=ToggleSelectiveRestore, Mode=TwoWay}" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True">
+                                                <Border Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12" MinWidth="260">
                                                     <StackPanel>
                                                         <TextBlock Text="Select Restore Scope:" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,8"/>
                                                         <CheckBox x:Name="ChkRestoreScopeApps" Style="{StaticResource ModernCheckBox}" Content="Reinstall Removed Built-in Apps" IsChecked="True"/>
@@ -2279,7 +2369,7 @@
                                                         <CheckBox x:Name="ChkRestoreScopeGaming" Style="{StaticResource ModernCheckBox}" Content="Gaming &amp; Performance Settings" IsChecked="True"/>
                                                         <CheckBox x:Name="ChkRestoreScopeAI" Style="{StaticResource ModernCheckBox}" Content="AI Integration (Copilot/Recall/Apps)" IsChecked="True"/>
                                                         <CheckBox x:Name="ChkRestoreScopeExtras" Style="{StaticResource ModernCheckBox}" Content="System Extras &amp; Hardware Policies" IsChecked="True"/>
-                                                        <Border BorderBrush="#232D42" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
+                                                        <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Margin="0,8,0,8"/>
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*"/>
@@ -2314,7 +2404,7 @@
                                                 <TextBlock Text="Preview (Dry-Run)" FontSize="11" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
-                                        <Button x:Name="BtnRestoreSelective" Grid.Column="2" Style="{StaticResource ModernBtn}" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#1A2234" BorderBrush="#0EA5E9" ToolTip="Restore only the categories and components checked in the selective scope">
+                                        <Button x:Name="BtnRestoreSelective" Grid.Column="2" Style="{StaticResource ModernBtn}" Height="32" Padding="14,0" Margin="0,0,8,0" Background="{DynamicResource SurfaceElevated}" BorderBrush="#0EA5E9" ToolTip="Restore only the categories and components checked in the selective scope">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Data="{StaticResource IconCheckDouble}" Fill="#38BDF8" Width="11" Height="11" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                 <TextBlock Text="Restore Selected" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center"/>
@@ -2327,7 +2417,7 @@
                                             </StackPanel>
                                         </Button>
                                     </Grid>
-                                    <TextBlock x:Name="TxtRestoreStatus" Grid.Row="3" Text="Select a pre-debloat snapshot and choose your restore scope to revert Windows policies or reinstall built-in apps." FontSize="11" Foreground="#94A3B8"/>
+                                    <TextBlock x:Name="TxtRestoreStatus" Grid.Row="3" Text="Select a pre-debloat snapshot and choose your restore scope to revert Windows policies or reinstall built-in apps." FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -2337,7 +2427,7 @@
         </Grid>
 
         <!-- 4. Footer Bar & Navigation with Vector Icons -->
-        <Border Grid.Row="3" Background="#131926" BorderBrush="#232D42" BorderThickness="0,1,0,0" Padding="24,0">
+        <Border Grid.Row="3" Background="{DynamicResource SurfaceCard}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="24,0">
             <Grid VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -2347,7 +2437,7 @@
 
                 <!-- Promotion Block & Public Creator Attribution -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Created by " FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                    <TextBlock Text="Created by " FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                     <TextBlock Text="Nadeem" FontSize="12" FontWeight="SemiBold" Foreground="#F1F5F9" VerticalAlignment="Center"/>
                     <TextBlock Text=" • " FontSize="12" Foreground="#64748B" VerticalAlignment="Center"/>
                     <TextBlock VerticalAlignment="Center">
@@ -2366,7 +2456,7 @@
 
                 <!-- Compact Safety Legend Bar (Stage 2 Only) -->
                 <StackPanel x:Name="LegendBottomBar" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                    <TextBlock Text="Safety Legend:" FontWeight="Bold" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="Safety Legend:" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <!-- Recommended -->
                     <StackPanel Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
                         <Ellipse Width="7" Height="7" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -2416,7 +2506,7 @@
 
         <!-- 5. App Reinstall Helper Modal Overlay -->
         <Grid x:Name="ModalReinstallApps" Grid.RowSpan="4" Background="#CC0A0E17" Visibility="Collapsed">
-            <Border Background="#131926" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="10" Width="680" MaxHeight="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
+            <Border Background="{DynamicResource SurfaceCard}" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="10" Width="680" MaxHeight="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -2434,39 +2524,39 @@
                         <StackPanel Grid.Column="0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconAppGrid}" Fill="#38BDF8" Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Windows Built-in App Reinstall Helper" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                <TextBlock Text="Windows Built-in App Reinstall Helper" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
-                            <TextBlock Text="Reinstall or re-register essential Windows utilities and Microsoft Store." FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                            <TextBlock Text="Reinstall or re-register essential Windows utilities and Microsoft Store." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Button x:Name="BtnCloseReinstallModal" Style="{StaticResource ModernBtn}" Grid.Column="1" Width="28" Height="28" Padding="0">
-                            <Path Data="{StaticResource IconClose}" Fill="#94A3B8" Width="10" Height="10" Stretch="Uniform"/>
+                            <Path Data="{StaticResource IconClose}" Fill="{DynamicResource TextSecondary}" Width="10" Height="10" Stretch="Uniform"/>
                         </Button>
                     </Grid>
 
                     <!-- App Checklist Cards -->
-                    <Border Grid.Row="1" Background="#0B0F17" CornerRadius="6" BorderBrush="#232D42" BorderThickness="1" Padding="14" Margin="0,0,0,12">
+                    <Border Grid.Row="1" Background="{DynamicResource BgDark}" CornerRadius="6" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="14" Margin="0,0,0,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <CheckBox x:Name="ChkReinstallStore" Content="Microsoft Store (wsreset -i)" IsChecked="True" Foreground="#F8FAFC" Margin="0,4"/>
-                                <CheckBox x:Name="ChkReinstallCalculator" Content="Windows Calculator" IsChecked="True" Foreground="#F8FAFC" Margin="0,4"/>
-                                <CheckBox x:Name="ChkReinstallNotepad" Content="Windows Notepad" IsChecked="True" Foreground="#F8FAFC" Margin="0,4"/>
+                                <CheckBox x:Name="ChkReinstallStore" Content="Microsoft Store (wsreset -i)" IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,4"/>
+                                <CheckBox x:Name="ChkReinstallCalculator" Content="Windows Calculator" IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,4"/>
+                                <CheckBox x:Name="ChkReinstallNotepad" Content="Windows Notepad" IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,4"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1">
-                                <CheckBox x:Name="ChkReinstallPaint" Content="Paint" IsChecked="True" Foreground="#F8FAFC" Margin="0,4"/>
-                                <CheckBox x:Name="ChkReinstallPhotos" Content="Microsoft Photos" IsChecked="True" Foreground="#F8FAFC" Margin="0,4"/>
-                                <CheckBox x:Name="ChkReinstallTerminal" Content="Windows Terminal" IsChecked="True" Foreground="#F8FAFC" Margin="0,4"/>
+                                <CheckBox x:Name="ChkReinstallPaint" Content="Paint" IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,4"/>
+                                <CheckBox x:Name="ChkReinstallPhotos" Content="Microsoft Photos" IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,4"/>
+                                <CheckBox x:Name="ChkReinstallTerminal" Content="Windows Terminal" IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,4"/>
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- Live Log Box -->
-                    <Border Grid.Row="2" Background="#0B0F17" CornerRadius="6" BorderBrush="#232D42" BorderThickness="1" Padding="10" MinHeight="110" Margin="0,0,0,14">
+                    <Border Grid.Row="2" Background="{DynamicResource BgDark}" CornerRadius="6" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="10" MinHeight="110" Margin="0,0,0,14">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <TextBlock x:Name="TxtReinstallLog" Text="Ready. Select applications to reinstall and click 'Reinstall Selected'." Foreground="#94A3B8" FontFamily="Consolas, Lucida Console" FontSize="11" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtReinstallLog" Text="Ready. Select applications to reinstall and click 'Reinstall Selected'." Foreground="{DynamicResource TextSecondary}" FontFamily="Consolas, Lucida Console" FontSize="11" TextWrapping="Wrap"/>
                         </ScrollViewer>
                     </Border>
 
@@ -2495,7 +2585,7 @@
         </Grid>
         <!-- 6. Preferences Modal Overlay -->
         <Grid x:Name="ModalPreferences" Grid.RowSpan="4" Background="#CC0A0E17" Visibility="Collapsed">
-            <Border Background="#131926" BorderBrush="#0EA5E9" BorderThickness="1" CornerRadius="12" Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
+            <Border Background="{DynamicResource SurfaceCard}" BorderBrush="#0EA5E9" BorderThickness="1" CornerRadius="12" Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
                 <Border.Effect>
                     <DropShadowEffect Color="#000000" BlurRadius="24" Opacity="0.6" ShadowDepth="6"/>
                 </Border.Effect>
@@ -2509,38 +2599,38 @@
                         <StackPanel Grid.Column="0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconGear}" Fill="#38BDF8" Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Preferences &amp; System Settings" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                <TextBlock Text="Preferences &amp; System Settings" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
-                            <TextBlock Text="Customize interface theme, language, and execution safety policies." FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                            <TextBlock Text="Customize interface theme, language, and execution safety policies." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Button x:Name="BtnClosePreferencesX" Style="{StaticResource ModernBtn}" Grid.Column="1" Width="28" Height="28" Padding="0">
-                            <Path Data="{StaticResource IconClose}" Fill="#94A3B8" Width="10" Height="10" Stretch="Uniform"/>
+                            <Path Data="{StaticResource IconClose}" Fill="{DynamicResource TextSecondary}" Width="10" Height="10" Stretch="Uniform"/>
                         </Button>
                     </Grid>
 
                     <!-- Theme Section -->
-                    <TextBlock Text="Color Theme" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" Margin="0,0,0,8"/>
-                    <Border Background="#0B0F17" BorderBrush="#232D42" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,14">
+                    <TextBlock Text="Color Theme" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8"/>
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal">
-                            <RadioButton x:Name="RadioThemeAuto" Content="System Auto" IsChecked="True" GroupName="ThemeGroup" Foreground="#F8FAFC" FontSize="12" Margin="0,0,20,0"/>
+                            <RadioButton x:Name="RadioThemeAuto" Content="System Auto" IsChecked="True" GroupName="ThemeGroup" Foreground="{DynamicResource TextPrimary}" FontSize="12" Margin="0,0,20,0"/>
                             <RadioButton x:Name="RadioThemeDark" Content="Dark Mode" GroupName="ThemeGroup" Foreground="#CBD5E1" FontSize="12" Margin="0,0,20,0"/>
                             <RadioButton x:Name="RadioThemeLight" Content="Light Mode" GroupName="ThemeGroup" Foreground="#CBD5E1" FontSize="12"/>
                         </StackPanel>
                     </Border>
 
                     <!-- Language Section -->
-                    <TextBlock Text="Interface Language" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" Margin="0,0,0,8"/>
-                    <Border Background="#0B0F17" BorderBrush="#232D42" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,14">
+                    <TextBlock Text="Interface Language" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8"/>
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Language:" FontSize="12" Foreground="#94A3B8" Margin="0,0,14,0" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="CmbLanguage" Style="{StaticResource DarkComboBoxStyle}" Height="30" Width="260" MaxDropDownHeight="240" Background="#131926" Foreground="#F8FAFC" BorderBrush="#38BDF8" BorderThickness="1" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="0">
+                            <TextBlock Text="Language:" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="CmbLanguage" Style="{StaticResource DarkComboBoxStyle}" Height="30" Width="260" MaxDropDownHeight="240" Background="{DynamicResource SurfaceCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="#38BDF8" BorderThickness="1" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="0">
                                 <ComboBox.ItemContainerStyle>
                                     <Style TargetType="ComboBoxItem">
                                         <Setter Property="Background" Value="#1E1E2E"/>
-                                        <Setter Property="Foreground" Value="#F8FAFC"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                                         <Setter Property="Padding" Value="8,6"/>
                                         <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                        <Setter Property="BorderBrush" Value="#232D42"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
                                         <Style.Triggers>
                                             <Trigger Property="IsHighlighted" Value="True">
                                                 <Setter Property="Background" Value="#0EA5E9"/>
@@ -2564,12 +2654,12 @@
                     </Border>
 
                     <!-- Safety & Behavior Toggles -->
-                    <TextBlock Text="Safety &amp; Behavior Policies" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" Margin="0,0,0,8"/>
-                    <Border Background="#0B0F17" BorderBrush="#232D42" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,18">
+                    <TextBlock Text="Safety &amp; Behavior Policies" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8"/>
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,18">
                         <StackPanel>
-                            <CheckBox x:Name="ChkPrefRestorePoint" Content="Create System Restore Point before applying modifications" IsChecked="True" Foreground="#F8FAFC" FontSize="12" Margin="0,0,0,8"/>
-                            <CheckBox x:Name="ChkPrefCleanTempExit" Content="Clean temporary files on exit (preserves Backups and Logs)" IsChecked="True" Foreground="#F8FAFC" FontSize="12" Margin="0,0,0,8"/>
-                            <CheckBox x:Name="ChkPrefRippleEffects" Content="Enable interactive ripple &amp; motion animations" IsChecked="True" Foreground="#F8FAFC" FontSize="12"/>
+                            <CheckBox x:Name="ChkPrefRestorePoint" Content="Create System Restore Point before applying modifications" IsChecked="True" Foreground="{DynamicResource TextPrimary}" FontSize="12" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="ChkPrefCleanTempExit" Content="Clean temporary files on exit (preserves Backups and Logs)" IsChecked="True" Foreground="{DynamicResource TextPrimary}" FontSize="12" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="ChkPrefRippleEffects" Content="Enable interactive ripple &amp; motion animations" IsChecked="True" Foreground="{DynamicResource TextPrimary}" FontSize="12"/>
                         </StackPanel>
                     </Border>
 
@@ -2583,7 +2673,7 @@
 
         <!-- 7. Save JSON Profile Confirmation Modal -->
         <Grid x:Name="ModalSaveProfile" Grid.RowSpan="4" Background="#CC0A0E17" Visibility="Collapsed">
-            <Border Background="#131926" BorderBrush="#0EA5E9" BorderThickness="1" CornerRadius="12" Width="480" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
+            <Border Background="{DynamicResource SurfaceCard}" BorderBrush="#0EA5E9" BorderThickness="1" CornerRadius="12" Width="480" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
                 <Border.Effect>
                     <DropShadowEffect Color="#000000" BlurRadius="24" Opacity="0.6" ShadowDepth="6"/>
                 </Border.Effect>
@@ -2597,21 +2687,21 @@
                         <StackPanel Grid.Column="0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconFileText}" Fill="#38BDF8" Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Save JSON Profile" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                <TextBlock Text="Save JSON Profile" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
-                            <TextBlock Text="Select configuration categories to export into the JSON profile." FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                            <TextBlock Text="Select configuration categories to export into the JSON profile." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Button x:Name="BtnCloseSaveProfileX" Style="{StaticResource ModernBtn}" Grid.Column="1" Width="28" Height="28" Padding="0">
-                            <Path Data="{StaticResource IconClose}" Fill="#94A3B8" Width="10" Height="10" Stretch="Uniform"/>
+                            <Path Data="{StaticResource IconClose}" Fill="{DynamicResource TextSecondary}" Width="10" Height="10" Stretch="Uniform"/>
                         </Button>
                     </Grid>
 
                     <!-- Categories Checklist -->
-                    <Border Background="#0B0F17" BorderBrush="#232D42" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,18">
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,18">
                         <StackPanel>
-                            <CheckBox x:Name="ChkExportApps" Content="Selected Apps (Bloatware packages marked for removal)" IsChecked="True" Foreground="#F8FAFC" FontSize="12" Margin="0,0,0,10"/>
-                            <CheckBox x:Name="ChkExportTweaks" Content="System &amp; Privacy Tweaks (Privacy, Explorer, Gaming, AI, Extras)" IsChecked="True" Foreground="#F8FAFC" FontSize="12" Margin="0,0,0,10"/>
-                            <CheckBox x:Name="ChkExportOptions" Content="Target &amp; Safety Options (Target scope, restore point preference)" IsChecked="True" Foreground="#F8FAFC" FontSize="12"/>
+                            <CheckBox x:Name="ChkExportApps" Content="Selected Apps (Bloatware packages marked for removal)" IsChecked="True" Foreground="{DynamicResource TextPrimary}" FontSize="12" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="ChkExportTweaks" Content="System &amp; Privacy Tweaks (Privacy, Explorer, Gaming, AI, Extras)" IsChecked="True" Foreground="{DynamicResource TextPrimary}" FontSize="12" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="ChkExportOptions" Content="Target &amp; Safety Options (Target scope, restore point preference)" IsChecked="True" Foreground="{DynamicResource TextPrimary}" FontSize="12"/>
                         </StackPanel>
                     </Border>
 
@@ -2633,7 +2723,7 @@
 
         <!-- 8. Recovery & Rollback Modal Overlay -->
         <Grid x:Name="ModalRecoveryRollback" Grid.RowSpan="4" Background="#CC0A0E17" Visibility="Collapsed">
-            <Border Background="#131926" BorderBrush="#10B981" BorderThickness="1" CornerRadius="12" Width="620" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
+            <Border Background="{DynamicResource SurfaceCard}" BorderBrush="#10B981" BorderThickness="1" CornerRadius="12" Width="620" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
                 <Border.Effect>
                     <DropShadowEffect Color="#000000" BlurRadius="24" Opacity="0.6" ShadowDepth="6"/>
                 </Border.Effect>
@@ -2647,18 +2737,18 @@
                         <StackPanel Grid.Column="0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconShieldLock}" Fill="#10B981" Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Recovery &amp; Rollback Actions" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                <TextBlock Text="Recovery &amp; Rollback Actions" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
-                            <TextBlock Text="Safe rollback utilities to restore previous settings, services, or layouts." FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                            <TextBlock Text="Safe rollback utilities to restore previous settings, services, or layouts." FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Button x:Name="BtnCloseRecoveryModalX" Style="{StaticResource ModernBtn}" Grid.Column="1" Width="28" Height="28" Padding="0">
-                            <Path Data="{StaticResource IconClose}" Fill="#94A3B8" Width="10" Height="10" Stretch="Uniform"/>
+                            <Path Data="{StaticResource IconClose}" Fill="{DynamicResource TextSecondary}" Width="10" Height="10" Stretch="Uniform"/>
                         </Button>
                     </Grid>
 
                     <!-- 3 Distinct Recovery Action Cards -->
                     <!-- Action 1: 1-Click Full System Rollback -->
-                    <Border Background="#0B0F17" BorderBrush="#10B981" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,10">
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="#10B981" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,10">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -2667,9 +2757,9 @@
                             <StackPanel Grid.Column="0" Margin="0,0,14,0">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconLightning}" Fill="#10B981" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="1-Click Full System Rollback" FontWeight="Bold" FontSize="13" Foreground="#F8FAFC"/>
+                                    <TextBlock Text="1-Click Full System Rollback" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimary}"/>
                                 </StackPanel>
-                                <TextBlock Text="Restores registry snapshot, reverts service startup types, and restores Start Menu layout together in one click." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                <TextBlock Text="Restores registry snapshot, reverts service startup types, and restores Start Menu layout together in one click." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                             </StackPanel>
                             <Button x:Name="BtnActionFullRollback" Style="{StaticResource PrimaryBtn}" Grid.Column="1" Background="#10B981" Foreground="#FFFFFF" Padding="14,6" VerticalAlignment="Center">
                                 <TextBlock Text="Execute Full Rollback" FontWeight="Bold" FontSize="11"/>
@@ -2678,7 +2768,7 @@
                     </Border>
 
                     <!-- Action 2: Restore Registry Snapshot -->
-                    <Border Background="#0B0F17" BorderBrush="#232D42" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,10">
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,10">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -2687,9 +2777,9 @@
                             <StackPanel Grid.Column="0" Margin="0,0,14,0">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconShieldLock}" Fill="#38BDF8" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Restore Registry Snapshot" FontWeight="Bold" FontSize="13" Foreground="#F8FAFC"/>
+                                    <TextBlock Text="Restore Registry Snapshot" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimary}"/>
                                 </StackPanel>
-                                <TextBlock Text="Reverts system tweaks and registry values from the most recent or selected snapshot backup." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                <TextBlock Text="Reverts system tweaks and registry values from the most recent or selected snapshot backup." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                             </StackPanel>
                             <Button x:Name="BtnActionRegistryRollback" Style="{StaticResource ModernBtn}" Grid.Column="1" Padding="14,6" VerticalAlignment="Center">
                                 <TextBlock Text="Open Restore Panel" FontSize="11"/>
@@ -2698,7 +2788,7 @@
                     </Border>
 
                     <!-- Action 3: Restore Start Menu Layout -->
-                    <Border Background="#0B0F17" BorderBrush="#232D42" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,16">
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,16">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -2707,9 +2797,9 @@
                             <StackPanel Grid.Column="0" Margin="0,0,14,0">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconDesktopExplorer}" Fill="#F59E0B" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Restore Start Menu Layout" FontWeight="Bold" FontSize="13" Foreground="#F8FAFC"/>
+                                    <TextBlock Text="Restore Start Menu Layout" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimary}"/>
                                 </StackPanel>
-                                <TextBlock Text="Restores backed-up Start Menu pinned app layout (start.bin / start2.bin) and restarts StartMenuExperienceHost." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                <TextBlock Text="Restores backed-up Start Menu pinned app layout (start.bin / start2.bin) and restarts StartMenuExperienceHost." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                             </StackPanel>
                             <Button x:Name="BtnActionStartMenuRollback" Style="{StaticResource ModernBtn}" Grid.Column="1" Padding="14,6" VerticalAlignment="Center">
                                 <TextBlock Text="Restore Layout" FontSize="11"/>
@@ -2727,7 +2817,7 @@
 
         <!-- 9. About NH Win Debloater Modal Overlay -->
         <Grid x:Name="ModalAbout" Grid.RowSpan="4" Background="#CC0A0E17" Visibility="Collapsed">
-            <Border Background="#131926" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="12" Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+            <Border Background="{DynamicResource SurfaceCard}" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="12" Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
                 <Border.Effect>
                     <DropShadowEffect Color="#000000" BlurRadius="24" Opacity="0.6" ShadowDepth="6"/>
                 </Border.Effect>
@@ -2744,47 +2834,47 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="NH Win Debloater" FontWeight="Bold" FontSize="16" Foreground="#F8FAFC"/>
+                                    <TextBlock Text="NH Win Debloater" FontWeight="Bold" FontSize="16" Foreground="{DynamicResource TextPrimary}"/>
                                     <Border CornerRadius="4" Background="#0284C7" Margin="8,0,0,0" Padding="5,1">
-                                        <TextBlock Text="v1.3.0" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="v1.4.10" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
                                     </Border>
                                 </StackPanel>
-                                <TextBlock Text="Less Bloat. Better Windows. Built for performance." FontSize="11" Foreground="#94A3B8"/>
+                                <TextBlock Text="Less Bloat. Better Windows. Built for performance." FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
                             </StackPanel>
                         </StackPanel>
                         <Button x:Name="BtnCloseAboutModalX" Style="{StaticResource ModernBtn}" Grid.Column="1" Width="28" Height="28" Padding="0">
-                            <Path Data="{StaticResource IconClose}" Fill="#94A3B8" Width="10" Height="10" Stretch="Uniform"/>
+                            <Path Data="{StaticResource IconClose}" Fill="{DynamicResource TextSecondary}" Width="10" Height="10" Stretch="Uniform"/>
                         </Button>
                     </Grid>
 
                     <!-- Info Details Card -->
-                    <Border Background="#0B0F17" BorderBrush="#232D42" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,16">
+                    <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,16">
                         <StackPanel>
                             <Grid Margin="0,0,0,6">
-                                <TextBlock Text="Creator &amp; Maintainer:" FontSize="12" Foreground="#94A3B8"/>
-                                <TextBlock Text="Nadeem" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Right"/>
+                                <TextBlock Text="Creator &amp; Maintainer:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock Text="Nadeem" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right"/>
                             </Grid>
                             <Grid Margin="0,0,0,6">
-                                <TextBlock Text="Brand &amp; Website:" FontSize="12" Foreground="#94A3B8"/>
+                                <TextBlock Text="Brand &amp; Website:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock Text="NH Digital • nhdigital.shop" FontSize="12" FontWeight="SemiBold" Foreground="#38BDF8" HorizontalAlignment="Right"/>
                             </Grid>
                             <Grid Margin="0,0,0,6">
-                                <TextBlock Text="GitHub:" FontSize="12" Foreground="#94A3B8"/>
+                                <TextBlock Text="GitHub:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock Text="@nadeemhaaju143 / nh-win-debloater" FontSize="12" Foreground="#CBD5E1" HorizontalAlignment="Right"/>
                             </Grid>
                             <Grid Margin="0,0,0,6">
-                                <TextBlock Text="License:" FontSize="12" Foreground="#94A3B8"/>
+                                <TextBlock Text="License:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock Text="MIT License (Open Source)" FontSize="12" Foreground="#10B981" HorizontalAlignment="Right"/>
                             </Grid>
                             <Grid>
-                                <TextBlock Text="Architecture:" FontSize="12" Foreground="#94A3B8"/>
+                                <TextBlock Text="Architecture:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBlock Text="Pure Native WPF XAML &amp; PowerShell" FontSize="12" Foreground="#CBD5E1" HorizontalAlignment="Right"/>
                             </Grid>
                         </StackPanel>
                     </Border>
 
                     <!-- Description -->
-                    <TextBlock Text="An independent, transparent, and completely reversible Windows optimization and debloating suite. Cleans pre-installed bloatware, enforces strict telemetry and privacy policies, optimizes background resource consumption, and safeguards critical system components." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,18"/>
+                    <TextBlock Text="An independent, transparent, and completely reversible Windows optimization and debloating suite. Cleans pre-installed bloatware, enforces strict telemetry and privacy policies, optimizes background resource consumption, and safeguards critical system components." FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,18"/>
 
                     <!-- Action Buttons -->
                     <Grid>
@@ -2795,7 +2885,7 @@
                         <Button x:Name="BtnAboutSupport" Style="{StaticResource PrimaryBtn}" Grid.Column="0" Background="#EF4444" Margin="0,0,10,0" Padding="14,7">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Path Data="{StaticResource IconHeart}" Fill="#FFFFFF" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="♥  Support Development" FontWeight="Bold" FontSize="11" Foreground="#FFFFFF"/>
+                                <TextBlock Text="Support Development" FontWeight="Bold" FontSize="11" Foreground="#FFFFFF"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="BtnCloseAboutModal" Style="{StaticResource ModernBtn}" Grid.Column="1" Padding="18,7">

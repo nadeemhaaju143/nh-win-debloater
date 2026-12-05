@@ -212,7 +212,9 @@ function Set-ShellSetting {
         }
         "HideGalleryNav" {
             $galleryPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace_36354489\{e88865ea-0e1c-4e20-9aa6-ed353b768351}"
-            if ($PSCmdlet.ShouldProcess("Registry Key: $galleryPath", "Remove Gallery Namespace")) {
+            if ($env:NH_DEBLOAT_TARGET_SCOPE -eq "CurrentUser") {
+                $ops.Add([PSCustomObject]@{ Path = $galleryPath; Name = ""; Value = "Removed"; Status = "Skipped (CurrentUser scope)" })
+            } elseif ($PSCmdlet.ShouldProcess("Registry Key: $galleryPath", "Remove Gallery Namespace")) {
                 try {
                     if (Test-Path $galleryPath) {
                         Remove-Item -Path $galleryPath -Recurse -Force -ErrorAction Stop

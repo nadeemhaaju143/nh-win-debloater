@@ -9,6 +9,33 @@ The project follows a **progressive semantic minor versioning format**:
 
 ---
 
+## [1.4.10] - 2026-12-05
+
+### Core Engine, Rollback & Snapshot Fixes
+- **Scope Guard & Multi-Package Copilot Removal (`ShellCustomization.psm1`, `SystemTweaks.psm1`):**
+  - Added `CurrentUser` `HKLM` scope guard to `HideGalleryNav` matching `Hide3DObjects`.
+  - Updated `Set-CopilotAITweak -RemoveAppxPackage` to iterate over all matched Copilot AppX packages.
+- **Non-Mutating `-WhatIf` Backups & Full Start Menu Restore (`SystemTweaks.psm1`, `TaskProvider.psm1`):**
+  - Added `SupportsShouldProcess` to `Backup-StartMenuLayout` and forwarded `-WhatIf:$WhatIfPreference` from `Clear-StartMenuCloudStubs`, and moved `Backup-ScheduledTaskXml` inside `ShouldProcess` in `Disable-TelemetryScheduledTask` so `-WhatIf` never writes backup files.
+  - Updated `Restore-StartMenuLayout` to restore both the latest `start_*.bin` and `start2_*.bin` backups.
+- **Typed Registry Snapshots & Session Rollback (`SystemTweaks.psm1`, `RollbackEngine.psm1`):**
+  - Updated `Export-RegistrySnapshot` and `Restore-RegistrySnapshot` to preserve and restore exact `PropertyType` (`RegistryValueKind`) per value.
+  - Updated `Invoke-SessionRollback` to automatically invoke `Restore-TypedRegistryEntry` when no `-RestoreAction` is supplied and `previousState` contains `.Path` and `.Name`.
+- **App Manager & Local Bootstrapper (`AppManager.psm1`, `Get-NHWinDebloater.ps1`):**
+  - Scoped `Get-ProtectedApp` in-memory caching by `PresetsPath`, and passed `--source msstore` in `Install-CommonWindowsApp` for Store `9*` Winget IDs.
+  - Updated `Get-NHWinDebloater.ps1` to run local `$PSScriptRoot\src\Entrypoint.ps1` when present instead of always downloading from GitHub.
+
+### UI Wiring, Theme Switcher & Animation Polish
+- **Profile, Preferences & Operation Status Wiring (`src\UI\AppController.ps1`):**
+  - Replaced dead `RaiseEvent` calls in `BtnActionLoadProfile` and `BtnConfirmSaveProfile` with direct import/export helpers and wired `ChkExportApps`, `ChkExportTweaks`, and `ChkExportOptions`.
+  - Wired `ChkPrefRestorePoint`, `ChkPrefCleanTempExit`, and `ChkPrefRippleEffects`, and inspected tweak return statuses for accurate `$txSession` and `$totalOps`/`$successOps`/`$skippedOps`/`$failedOps` reporting.
+  - Expanded `$regPaths` for selective snapshot restore, fixed `NHDefaultUser` hive sync to preserve `GetValueKind()` / `-PropertyType` and skip `(default)`, and removed dead `FindName` references.
+- **XAML Theme Switching, Popups & Animations (`src\UI\MainWindow.xaml`):**
+  - Switched main surfaces, borders, and text to `DynamicResource` brushes for Dark/Light/Auto theme switching while keeping NH Digital Dark as default.
+  - Added `MouseLeave` scale reset and `RippleVisibility` binding to `ModernBtn`/`PrimaryBtn`, bound `CaptionBtn`/`CaptionCloseBtn` path fills to foreground, enabled `Mode=TwoWay` on all 7 Popup `IsOpen` bindings, added horizontal `ScrollBar` support and dark `RadioButton` style, and added a rounded border + `"Search apps..."` watermark to `TxtAppFilter`.
+
+---
+
 ## [1.4.9] - 2026-12-01
 
 ### Safe Battery & RAM Optimization
