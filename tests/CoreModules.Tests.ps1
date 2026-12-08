@@ -1322,10 +1322,10 @@ Describe "Core Bugfix Verification" {
         }
     }
 
-    It "Checks local src\Entrypoint.ps1 in Get-NHWinDebloater.ps1 before downloading from GitHub" {
+    It "Checks local src\Core\Entrypoint.ps1 in Get-NHWinDebloater.ps1 before downloading from GitHub" {
         $bootstrapperPath = Join-Path $projectRoot "Get-NHWinDebloater.ps1"
         $content = Get-Content $bootstrapperPath -Raw
-        $content | Should -Match 'src\\Entrypoint\.ps1'
+        $content | Should -Match 'src\\Core\\Entrypoint\.ps1'
         $content | Should -Match '\$PSScriptRoot'
     }
 }

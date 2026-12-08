@@ -107,7 +107,7 @@ if (-not $CLI) {
     if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
         Write-Verbose "Single-Thread Apartment (STA) mode required for WPF. Launching STA process..."
         $entrypointFile = Join-Path $CoreDirectory "Entrypoint.ps1"
-        $psArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", $entrypointFile)
+        $psArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", "`"$entrypointFile`"")
         $proc = Start-Process -FilePath "powershell.exe" -ArgumentList $psArgs -PassThru -Wait
         exit $proc.ExitCode
     }

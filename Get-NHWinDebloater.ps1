@@ -30,16 +30,21 @@ function Invoke-NHWinDebloaterBootstrap {
         [string]$RepoUrl = "https://github.com/nadeemhaaju143/nh-win-debloater"
     )
 
-    # 1. Enforce TLS 1.2
-    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor [System.Net.SecurityProtocolType]::Tls11 -bor [System.Net.SecurityProtocolType]::Tls
+    # 1. Enforce TLS 1.2+ (disable deprecated TLS 1.0 / 1.1)
+    $tlsProtocols = [System.Net.SecurityProtocolType]::Tls12
+    if ([Enum]::IsDefined([System.Net.SecurityProtocolType], 'Tls13')) {
+        $tlsProtocols = $tlsProtocols -bor [System.Net.SecurityProtocolType]::Tls13
+    }
+    [System.Net.ServicePointManager]::SecurityProtocol = $tlsProtocols
 
     Write-Host "NH Debloater"
 
     # 2. Check for local Entrypoint.ps1 in $PSScriptRoot before downloading
-    $localEntrypoint = if ($PSScriptRoot) { Join-Path $PSScriptRoot "src\Entrypoint.ps1" } else { $null }
+    $localEntrypoint = if ($PSScriptRoot) { Join-Path $PSScriptRoot "src\Core\Entrypoint.ps1" } else { $null }
     $useLocal = ($localEntrypoint -and (Test-Path $localEntrypoint))
 
-    $tempDir = Join-Path $env:TEMP "NHWinDebloater"
+    $sessionSuffix = ([guid]::NewGuid().ToString("N")).Substring(0, 8)
+    $tempDir = Join-Path $env:TEMP "NHWinDebloater_$sessionSuffix"
     $zipFile = Join-Path $tempDir "nh-win-debloater-$Branch.zip"
     $archiveUrl = "$RepoUrl/archive/refs/heads/$Branch.zip"
 
