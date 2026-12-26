@@ -124,7 +124,7 @@ What happens:
 & ([ScriptBlock]::Create((irm https://nhdigital.shop/debloat))) -Silent
 ```
 
-`-Silent` applies the privacy settings and the system settings (suggested apps, lock screen tips, Game DVR, update sharing, Edge background mode, telemetry tasks, snap suggestions) for the signed-in account, the PC and new accounts. It **removes no apps**, asks nothing and does not restart Explorer. Sign out afterwards so that everything takes effect. If Windows cannot make a restore point, that is logged and the run continues, because all changes are recorded for undo.
+`-Silent` applies the privacy settings and the system settings (suggested apps, lock screen tips, Game DVR, update sharing, Edge background mode) for the signed-in account, the PC and new accounts. It **removes no apps**, asks nothing and does not restart Explorer. Sign out afterwards so that everything takes effect. If Windows cannot make a restore point, that is logged and the run continues, because all changes are recorded for undo.
 
 | Exit code | Meaning |
 | :---: | :--- |

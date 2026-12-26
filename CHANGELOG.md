@@ -9,6 +9,10 @@ The project follows a **progressive semantic minor versioning format**:
 
 ---
 
+## [Unreleased]
+
+- `-Silent` and text menu option 4 no longer turn off snap suggestions and diagnostic tasks. Both can still be chosen in the window.
+
 ## [1.5.0] - 2026-12-26
 
 ### App removal

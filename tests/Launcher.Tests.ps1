@@ -213,7 +213,7 @@ Describe "Entrypoint" {
         . $loaded
 
         $tweakCommands = @("Set-PrivacySetting", "Set-ShellSetting", "Set-ConsumerFeatureTweak", "Set-LockScreenTweak", "Set-GameDVRPlaybackTweak", "Set-DeliveryOptimizationTweak",
-            "Set-EdgeBackgroundTweak", "Set-TelemetryScheduledTasksTweak", "Set-MultitaskingTweak", "Set-CopilotAITweak", "Set-RecallAITweak", "Set-ApplicationAITweak")
+            "Set-EdgeBackgroundTweak", "Set-CopilotAITweak", "Set-RecallAITweak", "Set-ApplicationAITweak")
         $savedScope = $env:NH_DEBLOAT_TARGET_SCOPE
         $savedHive = $env:NH_DEFAULT_HIVE_MOUNTED
     }
@@ -256,9 +256,18 @@ Describe "Entrypoint" {
             $order[0..1] | Should -Be @("mount", "record")
             $order[2] | Should -Be "tweak:AllUsers"
             $order[-2..-1] | Should -Be @("stop", "dismount")
-            Should -Invoke Add-TransactionRecord -Times 8 -Exactly
+            Should -Invoke Add-TransactionRecord -Times 6 -Exactly
             Should -Invoke Read-Host -Times 0 -Exactly
             $env:NH_DEBLOAT_TARGET_SCOPE | Should -BeNullOrEmpty
+        }
+
+        It "Leaves snap suggestions and diagnostic tasks alone, they are chosen in the window only" {
+            Mock Set-MultitaskingTweak { throw "must not be reached" }
+            Mock Set-TelemetryScheduledTasksTweak { throw "must not be reached" }
+            Invoke-TweakGroup -Group "Privacy", "Shell", "System", "AI" -Unattended | Should -Be 0
+            Show-TweakPreview -Group "Privacy", "Shell", "System", "AI"
+            Should -Invoke Set-MultitaskingTweak -Times 0 -Exactly
+            Should -Invoke Set-TelemetryScheduledTasksTweak -Times 0 -Exactly
         }
 
         It "Ends with 5 and touches nothing without administrator rights" {
@@ -296,7 +305,7 @@ Describe "Entrypoint" {
         It "Continues after an exception and ends with 1" {
             Mock Set-ConsumerFeatureTweak { throw "broken" }
             Invoke-TweakGroup -Group "System" -Unattended | Should -Be 1
-            Should -Invoke Set-MultitaskingTweak -Times 1 -Exactly
+            Should -Invoke Set-EdgeBackgroundTweak -Times 1 -Exactly
         }
 
         It "Ends with 1 when the profile for new accounts cannot be loaded or stays loaded" {

@@ -70,8 +70,6 @@ function Get-TweakGroup {
         @{ Group = "System"; Id = "Gaming.GameDVR"; Title = "Turn off Game DVR recording"; Action = { param($Preview) Set-GameDVRPlaybackTweak -DisableGameDVR $true -WhatIf:$Preview } }
         @{ Group = "System"; Id = "Gaming.DeliveryOptimization"; Title = "Do not share updates with other PCs"; Action = { param($Preview) Set-DeliveryOptimizationTweak -DisableP2P $true -WhatIf:$Preview } }
         @{ Group = "System"; Id = "Gaming.EdgeBackground"; Title = "Keep Edge from running in the background"; Action = { param($Preview) Set-EdgeBackgroundTweak -DisableEdgeBackground $true -WhatIf:$Preview } }
-        @{ Group = "System"; Id = "Gaming.ScheduledTasks"; Title = "Turn off telemetry tasks"; Action = { param($Preview) Set-TelemetryScheduledTasksTweak -DisableTasks $true -WhatIf:$Preview } }
-        @{ Group = "System"; Id = "Shell.Multitasking"; Title = "Turn off snap suggestions, snap groups and the snap bar"; Action = { param($Preview) Set-MultitaskingTweak -DisableSnapSuggestions $true -WhatIf:$Preview } }
 
         @{ Group = "AI"; Id = "AI.Copilot"; Title = "Turn off the Copilot sidebar"; Action = { param($Preview) Set-CopilotAITweak -DisableCopilot $true -WhatIf:$Preview } }
         @{ Group = "AI"; Id = "AI.Recall"; Title = "Turn off Recall and Click to Do"; Action = { param($Preview) Set-RecallAITweak -DisableRecall $true -WhatIf:$Preview } }
@@ -477,7 +475,7 @@ function Show-Menu {
     Write-Host " [1] Preview options 2, 3, 4 and 8 (changes nothing)"
     Write-Host " [2] Apply privacy and telemetry settings"
     Write-Host " [3] Apply taskbar and File Explorer settings (restarts Explorer)"
-    Write-Host " [4] Apply system and gaming settings (Game DVR, update sharing, lock screen, snap)"
+    Write-Host " [4] Apply system and gaming settings (Game DVR, update sharing, lock screen, Edge)"
     Write-Host " [5] List installed apps"
     Write-Host " [6] Undo earlier changes"
     Write-Host " [7] Repair basic Windows apps that are still on this PC"
