@@ -16,6 +16,11 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingEmptyCatchBlock', '')]
 param()
 
+# Import what is missing, so this module works whichever module is loaded first
+if (-not (Test-Path -Path "function:Add-ChangeRecord")) {
+    Import-Module (Join-Path $PSScriptRoot "RegistryProvider.psm1") -Global
+}
+
 function Get-ScheduledTaskCategory {
     <#
         .SYNOPSIS
@@ -115,7 +120,7 @@ function Backup-ScheduledTaskXml {
         Xml        = $xmlContent
         CapturedAt = (Get-Date).ToString("o")
     }
-    $payload | ConvertTo-Json -Depth 4 | Set-Content -Path $backupFile -Encoding UTF8 -Force
+    $payload | ConvertTo-Json -Depth 4 | Set-Content -Path $backupFile -Encoding UTF8 -Force -ErrorAction Stop
 
     return [PSCustomObject]@{
         TaskPath   = $TaskPath
@@ -125,6 +130,53 @@ function Backup-ScheduledTaskXml {
         Xml        = $xmlContent
         BackupFile = $backupFile
     }
+}
+
+function Set-ScheduledTaskEnabledState {
+    <#
+        .SYNOPSIS
+            Records the old state, enables or disables a scheduled task, and reads the state back.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$TaskPath,
+
+        [Parameter(Mandatory = $true)]
+        [string]$TaskName,
+
+        [Parameter(Mandatory = $true)]
+        [bool]$Enabled,
+
+        [Parameter(Mandatory = $false)]
+        [string]$Category = "Gaming"
+    )
+
+    $wanted = if ($Enabled) { "Enabled" } else { "Disabled" }
+    $result = [PSCustomObject]@{ Path = $TaskPath; Name = $TaskName; Value = $wanted; Status = "Preview" }
+
+    $task = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue
+    if (-not $task) {
+        $result.Status = "Skipped (Not Found)"
+        return $result
+    }
+
+    if ($PSCmdlet.ShouldProcess("Scheduled Task: $TaskPath$TaskName", "Set to $wanted")) {
+        try {
+            $current = if ([string]$task.State -eq "Disabled") { "Disabled" } else { "Enabled" }
+            if ($current -ne $wanted) {
+                Add-ChangeRecord -Kind Task -Category $Category -Path $TaskPath -Name $TaskName -OldValue $current -NewValue $wanted
+                if ($Enabled) { Enable-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop | Out-Null }
+                else { Disable-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop | Out-Null }
+                $after = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop
+                if (([string]$after.State -eq "Disabled") -eq $Enabled) { throw "Windows left the task in state '$($after.State)'." }
+            }
+            $result.Status = "Success"
+        }
+        catch { $result.Status = "Error: $($_.Exception.Message)" }
+    }
+    return $result
 }
 
 function Disable-TelemetryScheduledTask {
@@ -170,14 +222,12 @@ function Disable-TelemetryScheduledTask {
         $backup = $null
         try {
             $backup = Backup-ScheduledTaskXml -TaskPath $TaskPath -TaskName $TaskName -BackupDirectory $BackupDirectory
-            Disable-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop | Out-Null
-            $after = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue
-            $verified = ($null -ne $after -and [string]$after.State -eq "Disabled")
+            $change = Set-ScheduledTaskEnabledState -TaskPath $TaskPath -TaskName $TaskName -Enabled $false -Confirm:$false
             return [PSCustomObject]@{
                 TaskPath      = $TaskPath
                 TaskName      = $TaskName
-                Status        = "Success"
-                Verified      = $verified
+                Status        = $change.Status
+                Verified      = ($change.Status -eq "Success")
                 BackupFile    = $backup.BackupFile
                 PreviousState = $backup.State
             }
@@ -226,17 +276,12 @@ function Restore-ScheduledTaskFromBackup {
             if (-not $existing -and $data.Xml) {
                 Register-ScheduledTask -TaskPath $data.TaskPath -TaskName $data.TaskName -Xml $data.Xml -Force -ErrorAction Stop | Out-Null
             }
-            if ($data.State -eq "Disabled") {
-                Disable-ScheduledTask -TaskPath $data.TaskPath -TaskName $data.TaskName -ErrorAction Stop | Out-Null
-            } else {
-                Enable-ScheduledTask -TaskPath $data.TaskPath -TaskName $data.TaskName -ErrorAction Stop | Out-Null
-            }
-            $after = Get-ScheduledTask -TaskPath $data.TaskPath -TaskName $data.TaskName -ErrorAction SilentlyContinue
+            $change = Set-ScheduledTaskEnabledState -TaskPath $data.TaskPath -TaskName $data.TaskName -Enabled ($data.State -ne "Disabled") -Confirm:$false
             return [PSCustomObject]@{
                 TaskPath = $data.TaskPath
                 TaskName = $data.TaskName
-                Status   = "Restored"
-                Verified = ($null -ne $after)
+                Status   = if ($change.Status -eq "Success") { "Restored" } else { $change.Status }
+                Verified = ($change.Status -eq "Success")
             }
         }
         catch {
@@ -257,4 +302,4 @@ function Restore-ScheduledTaskFromBackup {
     }
 }
 
-Export-ModuleMember -Function Get-ScheduledTaskCategory, Test-IsProtectedScheduledTask, Backup-ScheduledTaskXml, Disable-TelemetryScheduledTask, Restore-ScheduledTaskFromBackup
+Export-ModuleMember -Function Get-ScheduledTaskCategory, Test-IsProtectedScheduledTask, Backup-ScheduledTaskXml, Set-ScheduledTaskEnabledState, Disable-TelemetryScheduledTask, Restore-ScheduledTaskFromBackup

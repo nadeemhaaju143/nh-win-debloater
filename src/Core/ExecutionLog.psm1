@@ -184,6 +184,21 @@ function Invoke-DebloatAction {
     try {
         Write-DebloatLog -Message "Starting: $ActionName..." -Level "INFO"
         $result = & $ScriptBlock
+
+        # Tweaks report a refused change as a result row, not as an exception
+        $rows = @($result | Where-Object { $_ -and $_.PSObject.Properties["Status"] })
+        $failedRows = @($rows | Where-Object { [string]$_.Status -match '^(Error|Failed|Partial)' })
+        if ($failedRows.Count -gt 0) {
+            $script:ExecutionMetrics.FailedActions++
+            $errMsg = "$($failedRows.Count) of $($rows.Count) changes failed. First: $($failedRows[0].Status)"
+            Write-DebloatLog -Message "Failed: $ActionName - $errMsg" -Level "ERROR"
+            return [PSCustomObject]@{
+                Action = $ActionName
+                Status = if ($failedRows.Count -lt $rows.Count) { "Partial" } else { "Error" }
+                Result = $result
+                Error  = $errMsg
+            }
+        }
         $script:ExecutionMetrics.SuccessfulActions++
         Write-DebloatLog -Message "Completed: $ActionName successfully." -Level "SUCCESS"
         return [PSCustomObject]@{
@@ -209,7 +224,7 @@ function Invoke-DebloatAction {
 function Get-DebloatBackup {
     <#
         .SYNOPSIS
-            Discovers existing registry backup snapshots.
+            Discovers existing registry backup snapshots, newest first.
     #>
     [CmdletBinding()]
     param(
@@ -224,7 +239,8 @@ function Get-DebloatBackup {
         return @()
     }
 
-    $files = Get-ChildItem -Path $BackupDirectory -Filter "RegistrySnapshot_*.json" -ErrorAction SilentlyContinue
+    $files = Get-ChildItem -Path $BackupDirectory -Filter "RegistrySnapshot_*.json" -ErrorAction SilentlyContinue |
+        Sort-Object -Property LastWriteTime -Descending
     $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 
     foreach ($f in $files) {
@@ -242,8 +258,10 @@ function Get-DebloatBackup {
 function Clear-DebloatTempSession {
     <#
         .SYNOPSIS
-            Cleans up transient runtime staging, lock, and temporary sandbox directories
-            in %TEMP%\NHWinDebloater* while strictly preserving backups and logs in %LOCALAPPDATA%.
+            Deletes folders that the web installer left in %TEMP% on earlier days.
+        .DESCRIPTION
+            Only folders named NHWinDebloater_ plus eight hex digits, as the installer creates them, and older than one
+            day, because a newer one can belong to a window that is still open. Everything else is left alone.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([string[]])]
@@ -257,28 +275,20 @@ function Clear-DebloatTempSession {
     }
 
     $removedItems = [System.Collections.Generic.List[string]]::new()
-    $cleanPatterns = @(
-        "NHWinDebloater*",
-        "nh-win-debloater*"
-    )
+    $limit = (Get-Date).AddDays(-1)
+    $targets = @(Get-ChildItem -LiteralPath $TempRoot -Directory -Filter "NHWinDebloater_*" -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.Name -match '^NHWinDebloater_[0-9a-f]{8}$' -and $_.LastWriteTime -lt $limit -and $_.CreationTime -lt $limit -and
+                -not ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
+            })
 
-    foreach ($pattern in $cleanPatterns) {
-        $searchPath = Join-Path $TempRoot $pattern
-        $targets = Get-Item -Path $searchPath -ErrorAction SilentlyContinue
-        foreach ($target in $targets) {
-            # Critical Safety Check: Never touch anything in LOCALAPPDATA, Backups, Logs, or Sessions
-            $fullPath = $target.FullName
-            if ($fullPath -like "*LOCALAPPDATA*" -or $fullPath -like "*Backups*" -or $fullPath -like "*Logs*" -or $fullPath -like "*Sessions*") {
-                continue
-            }
-
-            if ($PSCmdlet.ShouldProcess($fullPath, "Remove transient temporary item")) {
-                try {
-                    Remove-Item -Path $fullPath -Recurse -Force -ErrorAction SilentlyContinue
-                    $removedItems.Add($fullPath)
-                } catch {
-                    Write-Verbose "Could not remove '$fullPath': $($_.Exception.Message)"
-                }
+    foreach ($target in $targets) {
+        if ($PSCmdlet.ShouldProcess($target.FullName, "Remove transient temporary item")) {
+            try {
+                Remove-Item -LiteralPath $target.FullName -Recurse -Force -ErrorAction Stop
+                $removedItems.Add($target.FullName)
+            } catch {
+                Write-Verbose "Could not remove '$($target.FullName)': $($_.Exception.Message)"
             }
         }
     }

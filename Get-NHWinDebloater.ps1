@@ -1,147 +1,231 @@
 <#
     .SYNOPSIS
-        NH Win Debloater - One-Line Zero-Install PowerShell Quick-Launcher
+        NH Win Debloater - one-line launcher
     .DESCRIPTION
-        Downloads the latest verified release archive of NH Win Debloater directly from
-        GitHub into a sandboxed temp environment, verifies archive integrity, and
-        launches the modern WPF Guided Assistant or CLI in Single-Thread Apartment (STA) mode.
-        Automatically cleans up downloaded archives and temporary sandboxes on exit.
+        Downloads the current main branch of NH Win Debloater from GitHub over HTTPS and starts it.
+        Asks once for administrator rights; the elevated window then downloads its own copy into a new folder
+        that only administrators can change. That folder is deleted when the program ends.
+        There is no published hash or signature yet, so the download is not verified beyond HTTPS.
+        Exit codes: 0 done, 1 some changes failed, 2 stopped before any change, 5 no administrator rights.
         Developed by Nadeem - NH Digital (https://nhdigital.shop).
+    .PARAMETER DryRun
+        Only shows what would be changed. Needs no administrator rights.
+    .PARAMETER CLI
+        Shows the text menu instead of the window.
+    .PARAMETER Silent
+        Applies the privacy and system settings without questions. Never asks for administrator rights: exits with 5.
+    .PARAMETER Branch
+        Branch to download.
+    .PARAMETER Elevated
+        Set by the launcher itself after the administrator prompt, so it never asks twice.
     .EXAMPLE
-        irm nhdigital.shop/debloat | iex
+        irm https://nhdigital.shop/debloat | iex
     .EXAMPLE
         irm https://raw.githubusercontent.com/nadeemhaaju143/nh-win-debloater/main/Get-NHWinDebloater.ps1 | iex
     .EXAMPLE
-        & .\Get-NHWinDebloater.ps1 -CLI
+        .\Get-NHWinDebloater.ps1 -CLI
     .EXAMPLE
-        & .\Get-NHWinDebloater.ps1 -DryRun
+        .\Get-NHWinDebloater.ps1 -DryRun
 #>
+[CmdletBinding()]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
+param(
+    [switch]$DryRun,
+    [switch]$CLI,
+    [switch]$Silent,
+    [string]$Branch = "main",
+    [switch]$Elevated
+)
+
+function Test-NHAdministrator {
+    <#
+        .SYNOPSIS
+            True when this process has administrator rights.
+    #>
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Get-NHPowerShellPath {
+    <#
+        .SYNOPSIS
+            Full path of Windows PowerShell, so no other program with that name can be started.
+    #>
+    return (Join-Path ([Environment]::SystemDirectory) "WindowsPowerShell\v1.0\powershell.exe")
+}
+
+function Initialize-NHWorkFolder {
+    <#
+        .SYNOPSIS
+            Creates a new, empty folder for this run and returns its path.
+        .DESCRIPTION
+            With -Protected the folder lies in ProgramData and gets its permissions in the same step in which it is
+            created: full access for administrators and SYSTEM, nothing for anybody else. OWNER RIGHTS is limited too,
+            because the owner of a file could otherwise change its permissions.
+    #>
+    param([switch]$Protected)
+
+    if (-not $Protected) {
+        $folder = Join-Path $env:TEMP "NHWinDebloater_$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
+        return $folder
+    }
+
+    # Not $env:ProgramData, which a user can redirect
+    $folder = Join-Path ([Environment]::GetFolderPath("CommonApplicationData")) "NHWinDebloater_$([guid]::NewGuid().ToString('N'))"
+    if (Test-Path -LiteralPath $folder) { throw "The folder '$folder' already exists." }
+    $security = New-Object System.Security.AccessControl.DirectorySecurity
+    $security.SetSecurityDescriptorSddlForm("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;RC;;;OW)")
+    if ($PSVersionTable.PSVersion.Major -ge 6) {
+        [System.IO.FileSystemAclExtensions]::Create([System.IO.DirectoryInfo]::new($folder), $security)
+    } else {
+        [System.IO.Directory]::CreateDirectory($folder, $security) | Out-Null
+    }
+    return $folder
+}
+
+function Get-NHElevatedArgument {
+    <#
+        .SYNOPSIS
+            Command line for the elevated PowerShell window.
+        .DESCRIPTION
+            A copy on this PC is started directly. Otherwise the elevated window downloads the launcher itself,
+            so nothing that ordinary programs can change is run with administrator rights.
+    #>
+    param([string]$LocalEntrypoint, [string]$Branch, [switch]$CLI)
+
+    $cliSwitch = if ($CLI) { " -CLI" } else { "" }
+    if ($LocalEntrypoint) {
+        return "-NoProfile -ExecutionPolicy Bypass -STA -File `"$LocalEntrypoint`"$cliSwitch"
+    }
+    $url = "https://raw.githubusercontent.com/nadeemhaaju143/nh-win-debloater/$Branch/Get-NHWinDebloater.ps1"
+    $command = "try { [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; " +
+        "`$launcher = [ScriptBlock]::Create((Invoke-RestMethod -Uri '$url' -UseBasicParsing -ErrorAction Stop)) } " +
+        "catch { Write-Host `$_.Exception.Message -ForegroundColor Red; Read-Host 'The download failed. Press Enter to close'; exit 2 }; " +
+        "& `$launcher -Elevated -Branch '$Branch'$cliSwitch; exit `$LASTEXITCODE"
+    return "-NoProfile -ExecutionPolicy Bypass -STA -Command `"$command`""
+}
+
+function Invoke-NHPowerShell {
+    <#
+        .SYNOPSIS
+            Starts Windows PowerShell, waits for it and returns its exit code.
+        .DESCRIPTION
+            Waits for that one process only. Start-Process -Wait would also wait for a restarted Explorer.
+    #>
+    param([string]$ArgumentList, [switch]$AsAdministrator)
+
+    $mode = if ($AsAdministrator) { @{ Verb = "RunAs" } } else { @{ NoNewWindow = $true } }
+    $process = Start-Process -FilePath (Get-NHPowerShellPath) -ArgumentList $ArgumentList -PassThru -ErrorAction Stop @mode
+    $null = $process.Handle # without this the exit code is lost
+    $process.WaitForExit()
+    return [int]$process.ExitCode
+}
+
+function Clear-NHStatusLine {
+    <#
+        .SYNOPSIS
+            Removes the last status lines from the console and leaves everything above them.
+    #>
+    param([int]$Count)
+
+    try {
+        $blank = " " * ([Console]::BufferWidth - 1)
+        $current = [Console]::CursorTop
+        $first = [Math]::Max(0, $current - $Count)
+        for ($line = $first; $line -le $current; $line++) {
+            [Console]::SetCursorPosition(0, $line)
+            [Console]::Write($blank)
+        }
+        [Console]::SetCursorPosition(0, $first)
+    } catch {
+        Write-Verbose "This console has no cursor control: $($_.Exception.Message)"
+    }
+}
 
 function Invoke-NHWinDebloaterBootstrap {
-    [CmdletBinding()]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSProvideCommentHelp', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingEmptyCatchBlock', '')]
+    <#
+        .SYNOPSIS
+            Gets administrator rights, downloads the program if needed, runs it and cleans up. Sets LASTEXITCODE.
+    #>
     param(
         [switch]$DryRun,
         [switch]$CLI,
         [switch]$Silent,
+        # The branch becomes part of a command line, so only plain characters are allowed
+        [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')]
         [string]$Branch = "main",
-        [string]$RepoUrl = "https://github.com/nadeemhaaju143/nh-win-debloater"
+        [switch]$Elevated
     )
-
-    # 1. Enforce TLS 1.2+ (disable deprecated TLS 1.0 / 1.1)
-    $tlsProtocols = [System.Net.SecurityProtocolType]::Tls12
-    if ([Enum]::IsDefined([System.Net.SecurityProtocolType], 'Tls13')) {
-        $tlsProtocols = $tlsProtocols -bor [System.Net.SecurityProtocolType]::Tls13
-    }
-    [System.Net.ServicePointManager]::SecurityProtocol = $tlsProtocols
 
     Write-Host "NH Debloater"
 
-    # 2. Check for local Entrypoint.ps1 in $PSScriptRoot before downloading
-    $localEntrypoint = if ($PSScriptRoot) { Join-Path $PSScriptRoot "src\Core\Entrypoint.ps1" } else { $null }
-    $useLocal = ($localEntrypoint -and (Test-Path $localEntrypoint))
+    # A copy on this PC is used as it is
+    $localEntrypoint = if ($PSScriptRoot) { Join-Path $PSScriptRoot "src\Core\Entrypoint.ps1" } else { "" }
+    if ($localEntrypoint -and -not (Test-Path -LiteralPath $localEntrypoint)) { $localEntrypoint = "" }
 
-    $sessionSuffix = ([guid]::NewGuid().ToString("N")).Substring(0, 8)
-    $tempDir = Join-Path $env:TEMP "NHWinDebloater_$sessionSuffix"
-    $zipFile = Join-Path $tempDir "nh-win-debloater-$Branch.zip"
-    $archiveUrl = "$RepoUrl/archive/refs/heads/$Branch.zip"
+    $isAdmin = Test-NHAdministrator
+    if (-not $isAdmin -and -not $DryRun) {
+        if ($Silent -or $Elevated) {
+            Write-Host "Nothing was changed: administrator rights are needed. Start this from an administrator PowerShell window." -ForegroundColor Red
+            $global:LASTEXITCODE = 5
+            return
+        }
+        Write-Host "Windows now asks for administrator rights. The program opens in a new window."
+        try {
+            $elevatedArgument = Get-NHElevatedArgument -LocalEntrypoint $localEntrypoint -Branch $Branch -CLI:$CLI
+            $global:LASTEXITCODE = Invoke-NHPowerShell -ArgumentList $elevatedArgument -AsAdministrator
+        } catch {
+            Write-Host "Nothing was changed: administrator rights were not given ($($_.Exception.Message))" -ForegroundColor Red
+            Write-Host "Run the command again and choose Yes, or add -DryRun to only look at the changes."
+            $global:LASTEXITCODE = 5
+        }
+        return
+    }
 
+    $workFolder = ""
     try {
-        if ($useLocal) {
-            $entrypoint = $localEntrypoint
-        } else {
-            Write-Host "Fetching"
-            if (-not (Test-Path $tempDir)) {
-                New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-            }
+        $statusLines = 2
+        $entrypoint = $localEntrypoint
+        if (-not $entrypoint) {
+            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
+            $workFolder = Initialize-NHWorkFolder -Protected:$isAdmin
+            $zipFile = Join-Path $workFolder "download.zip"
 
-            # 3. Download Latest Archive
             Write-Host "Downloading"
-            try {
-                Invoke-WebRequest -Uri $archiveUrl -OutFile $zipFile -UseBasicParsing -ErrorAction Stop
-            } catch {
-                Write-Error "Failed to download NH Win Debloater archive from '$archiveUrl': $($_.Exception.Message)"
-                return
-            }
+            $ProgressPreference = "SilentlyContinue" # the progress bar makes the download many times slower
+            Invoke-WebRequest -Uri "https://github.com/nadeemhaaju143/nh-win-debloater/archive/refs/heads/$Branch.zip" -OutFile $zipFile -UseBasicParsing -ErrorAction Stop
 
-            # 4. Extract Archive Cleanly
             Write-Host "Extracting"
-            try {
-                Expand-Archive -Path $zipFile -DestinationPath $tempDir -Force -ErrorAction Stop
-            } catch {
-                Write-Error "Failed to extract release archive: $($_.Exception.Message)"
-                return
-            }
-
-            # 5. Resolve Entrypoint
-            $entrypoint = Get-ChildItem -Path $tempDir -Recurse -Filter "Entrypoint.ps1" -ErrorAction SilentlyContinue |
-                Select-Object -First 1 -ExpandProperty FullName
-
-            if (-not $entrypoint -or -not (Test-Path $entrypoint)) {
-                Write-Error "Entrypoint.ps1 not found in extracted directory '$tempDir'."
-                return
-            }
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $workFolder)
+            $entrypoint = @(Get-Item -Path (Join-Path $workFolder "*\src\Core\Entrypoint.ps1") -ErrorAction SilentlyContinue)[0].FullName
+            if (-not $entrypoint) { throw "The download does not contain the program." }
+            $statusLines = 4
         }
 
         Write-Host "Launching NH Debloater"
-        Start-Sleep -Milliseconds 250
-        if (-not $CLI) {
-            try {
-                $bufWidth = [Console]::BufferWidth
-                if ($bufWidth -gt 0) {
-                    $blank = " " * ($bufWidth - 1)
-                    $curTop = [Console]::CursorTop
-                    $startTop = [Math]::Max(0, $curTop - 5)
-                    for ($line = $startTop; $line -le $curTop; $line++) {
-                        [Console]::SetCursorPosition(0, $line)
-                        [Console]::Write($blank)
-                    }
-                    [Console]::SetCursorPosition(0, $startTop)
-                }
-            } catch {
-                # Fallback if console host does not support cursor positioning
-            }
-        }
+        $programArgument = "-NoProfile -ExecutionPolicy Bypass -STA -File `"$entrypoint`""
+        if ($DryRun) { $programArgument += " -DryRun" }
+        if ($CLI) { $programArgument += " -CLI" }
+        if ($Silent) { $programArgument += " -Silent" }
+        if (-not ($DryRun -or $CLI -or $Silent)) { Clear-NHStatusLine -Count $statusLines }
 
-        # 6. Execute in Single-Thread Apartment (STA) Mode
-        $psArgs = [System.Collections.Generic.List[string]]::new()
-        $psArgs.Add("-NoProfile")
-        $psArgs.Add("-ExecutionPolicy")
-        $psArgs.Add("Bypass")
-        $psArgs.Add("-STA")
-        $psArgs.Add("-File")
-        $psArgs.Add("`"$entrypoint`"")
-
-        if ($DryRun) { $psArgs.Add("-DryRun") }
-        if ($CLI) { $psArgs.Add("-CLI") }
-        if ($Silent) { $psArgs.Add("-Silent") }
-
-        $proc = Start-Process -FilePath "powershell.exe" -ArgumentList $psArgs -PassThru -Wait
-        $exitCode = if ($proc) { $proc.ExitCode } else { 0 }
-        $global:LASTEXITCODE = $exitCode
-        return
-    }
-    finally {
-        # Post-Exit Temp & Session Cleanup (Preserving Backups in %LOCALAPPDATA%\NHWinDebloater\Backups)
-        $cleanPatterns = @(
-            "NHWinDebloater*",
-            "nh-win-debloater*"
-        )
-        foreach ($pattern in $cleanPatterns) {
-            $tempTargets = Get-Item -Path (Join-Path $env:TEMP $pattern) -ErrorAction SilentlyContinue
-            foreach ($target in $tempTargets) {
-                if ($target.FullName -notlike "*LOCALAPPDATA*" -and $target.FullName -notlike "*Backups*" -and $target.FullName -notlike "*Logs*") {
-                    try {
-                        Remove-Item -Path $target.FullName -Recurse -Force -ErrorAction SilentlyContinue
-                    } catch {
-                        # Transient lock ignored
-                    }
-                }
-            }
+        $global:LASTEXITCODE = Invoke-NHPowerShell -ArgumentList $programArgument
+    } catch {
+        Write-Host "NH Win Debloater could not be started, nothing was changed: $($_.Exception.Message)" -ForegroundColor Red
+        if ($Elevated) { $null = Read-Host "Press Enter to close this window" }
+    } finally {
+        # Only the folder of this run; logs, sessions and backups are in %LOCALAPPDATA%\NHWinDebloater
+        if ($workFolder -and (Test-Path -LiteralPath $workFolder)) {
+            try { Remove-Item -LiteralPath $workFolder -Recurse -Force -ErrorAction Stop }
+            catch { Write-Host "Please delete this folder yourself: $workFolder" -ForegroundColor Yellow }
         }
     }
 }
 
-Invoke-NHWinDebloaterBootstrap @args
+$global:LASTEXITCODE = 2 # stays like this if the program cannot be started
+Invoke-NHWinDebloaterBootstrap -DryRun:$DryRun -CLI:$CLI -Silent:$Silent -Branch $Branch -Elevated:$Elevated
+
+# Pass the result on, but never close a console into which the command was pasted
+if ($PSScriptRoot) { exit $global:LASTEXITCODE }

@@ -9,6 +9,50 @@ The project follows a **progressive semantic minor versioning format**:
 
 ---
 
+## [Unreleased]
+
+### App removal
+- Removed apps are now checked after the removal. A failed removal is shown as failed with the reason, no longer as "not found".
+- App bundles are removed for all accounts, and one failed package no longer stops the others.
+- New accounts no longer get the removed apps, OneDrive setup or advertised apps ("Everyone on this PC" and "Only new accounts").
+- The list shows what is really on the PC. Protected system packages are matched by exact name and publisher.
+
+### Defaults
+- No longer ticked by default: WhatsApp, Mail and Calendar, OneNote, Get Help, Family, the phone link, and the support, battery, key and driver tools of PC makers.
+- Ticked by default: advertising, registration and welcome apps of PC makers.
+- No longer ticked by default: background apps, mouse acceleration, Sticky Keys, snap suggestions and diagnostic tasks.
+- Newly ticked: no feedback questions, no 'finish setting up your PC' page, no offers in File Explorer.
+- Only what is ticked by default is called "Safe". Everything else says "Your choice" or "Careful".
+
+### Settings
+- All settings are on one page in cards, with search and drop-downs. A strip below explains the setting under the pointer.
+- Settings that Windows already has are marked and can be hidden.
+- About 60 new settings for privacy, Start, taskbar, File Explorer, look, power, Windows Update, Chrome and Brave, each with undo.
+- Settings that this Windows version does not have cannot be ticked.
+
+### App lists
+- The lists were written again with full package names and new descriptions. Entries whose package could not be identified were dropped. Apps of PC makers are now found by their publisher.
+- Only apps that came with Windows or the PC are listed. Programs that the user installed are left out.
+- All lists are shown at first, and 'Select all' there ticks the apps too.
+
+### Undo
+- Every changed setting is recorded with its old value before the change. Undo deletes values that did not exist before and leaves values alone that you changed later.
+- Removed apps with a Store entry can be installed again from the undo page.
+- A restore point counts only if Windows really made one.
+
+### Window
+- New layout: Start, Choose, Review, Working, Result. The review page names every app and setting and says what you lose.
+- The result page shows Done, Partly, Failed and Skipped with the reason for each item.
+- Closing during a run asks first and stops after the current item. An error in one item no longer closes the window.
+- Readable light colours, small screens, keyboard, screen reader names, and complete Hindi texts.
+
+### Start
+- Asks for administrator rights before anything is downloaded; the download goes into a folder that only administrators can change.
+- `run.ps1`, `install.ps1` and the switches `-CLI`, `-Silent` and `-DryRun` work again. `-Silent` returns an exit code.
+
+### Tests
+- New tests for app removal, undo, launcher and window. Tests no longer change the PC they run on.
+
 ## [1.4.10] - 2026-12-05
 
 ### Core Engine, Rollback & Snapshot Fixes

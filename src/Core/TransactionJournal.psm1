@@ -18,6 +18,15 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '')]
 param()
 
+function Write-JournalFile {
+    # Written next to the journal and then swapped in, so a crash or full disk cannot destroy earlier records
+    param([string]$Path, [string]$Content)
+    $tempFile = "$Path.tmp"
+    [System.IO.File]::WriteAllText($tempFile, $Content, [System.Text.UTF8Encoding]::new($true))
+    if (Test-Path -LiteralPath $Path) { [System.IO.File]::Replace($tempFile, $Path, [NullString]::Value) }
+    else { [System.IO.File]::Move($tempFile, $Path) }
+}
+
 function New-TransactionSession {
     <#
         .SYNOPSIS
@@ -83,20 +92,22 @@ function Save-SessionRecoveryData {
         [Parameter(Mandatory = $false)]
         [scriptblock]$RestorePointAction,
 
+        # Runs while waiting for Windows, so a window can stay responsive
+        [Parameter(Mandatory = $false)]
+        [scriptblock]$OnWait,
+
         [Parameter(Mandatory = $false)]
         [switch]$ForceOverride
     )
 
     $missingProtections = [System.Collections.Generic.List[string]]::new()
-    $recoveryWritten = $false
     $rpStatus = "Skipped"
+    $rpMessage = ""
 
     try {
         $BeforeStateData | ConvertTo-Json -Depth 6 | Set-Content -Path $Session.BeforeStatePath -Encoding UTF8 -ErrorAction Stop
-        $recoveryWritten = (Test-Path $Session.BeforeStatePath)
-        if (-not $recoveryWritten) {
-            $missingProtections.Add("Session before-state recovery file was not created.")
-        }
+        # Read it back: a file that cannot be parsed protects nothing
+        $null = Get-Content -Path $Session.BeforeStatePath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     }
     catch {
         $missingProtections.Add("Failed to write session recovery data: $($_.Exception.Message)")
@@ -107,13 +118,14 @@ function Save-SessionRecoveryData {
             $rpRes = if ($RestorePointAction) {
                 & $RestorePointAction
             } elseif (Get-Command "New-DebloatRestorePoint" -ErrorAction SilentlyContinue) {
-                New-DebloatRestorePoint -Description "NH Win Debloater Session $($Session.SessionId)"
+                New-DebloatRestorePoint -Description "NH Win Debloater Session $($Session.SessionId)" -OnWait $OnWait
             } else {
                 [PSCustomObject]@{ Status = "Error"; Message = "Restore Point cmdlet unavailable." }
             }
 
-            if ($rpRes -and $rpRes.Status -eq "Success") {
-                $rpStatus = "Success"
+            if ($rpRes -and $rpRes.Message) { $rpMessage = $rpRes.Message }
+            if ($rpRes -and $rpRes.Status -in @("Success", "Existing")) {
+                $rpStatus = $rpRes.Status
             } else {
                 $rpStatus = "Failed"
                 $msg = if ($rpRes -and $rpRes.Message) { $rpRes.Message } else { "System Restore Point creation failed or was denied." }
@@ -136,13 +148,14 @@ function Save-SessionRecoveryData {
     }
 
     return [PSCustomObject]@{
-        Success            = (-not $halted)
-        Halted             = $halted
-        RequiresOverride   = $hasMissing
-        Overridden         = ($hasMissing -and [bool]$ForceOverride)
-        MissingProtections = $missingProtections.ToArray()
-        RecoveryFile       = $Session.BeforeStatePath
-        RestorePointStatus = $rpStatus
+        Success             = (-not $halted)
+        Halted              = $halted
+        RequiresOverride    = $hasMissing
+        Overridden          = ($hasMissing -and [bool]$ForceOverride)
+        MissingProtections  = $missingProtections.ToArray()
+        RecoveryFile        = $Session.BeforeStatePath
+        RestorePointStatus  = $rpStatus
+        RestorePointMessage = $rpMessage
     }
 }
 
@@ -173,7 +186,7 @@ function Add-TransactionRecord {
         [object]$RequestedState = $null,
 
         [Parameter(Mandatory = $true)]
-        [ValidateSet("Success", "Failed", "Skipped", "PendingRestart")]
+        [ValidateSet("Success", "Partial", "Failed", "Skipped", "PendingRestart")]
         [string]$Result,
 
         [Parameter(Mandatory = $false)]
@@ -209,16 +222,20 @@ function Add-TransactionRecord {
         try {
             $raw = Get-Content -Path $Session.JournalPath -Raw -Encoding UTF8
             if (-not [string]::IsNullOrWhiteSpace($raw)) {
-                $parsed = $raw | ConvertFrom-Json
+                $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
                 if ($null -ne $parsed) { $existing = @($parsed | ForEach-Object { $_ }) }
             }
         } catch {
+            # Keep the damaged file for repair instead of overwriting it
+            $damagedCopy = "$($Session.JournalPath).$((Get-Date).ToString('HHmmssfff')).bad"
+            Copy-Item -LiteralPath $Session.JournalPath -Destination $damagedCopy -ErrorAction Stop
+            Write-Warning "The session journal was damaged. It was kept as '$damagedCopy' and a new one was started."
             $existing = @()
         }
     }
 
     $updated = @($existing) + @($record)
-    $updated | ConvertTo-Json -Depth 6 | Set-Content -Path $Session.JournalPath -Encoding UTF8 -Force
+    Write-JournalFile -Path $Session.JournalPath -Content ($updated | ConvertTo-Json -Depth 6)
 
     $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
     Add-Content -Path $Session.UserLogPath -Value "[$ts] [$Result] $OperationId ($Target)" -Encoding UTF8 -ErrorAction SilentlyContinue
@@ -272,6 +289,11 @@ function Invoke-TransactionalOperation {
         & $Action | Out-Null
         if ($VerifyAction) {
             $verified = [bool](& $VerifyAction)
+            if (-not $verified) {
+                $resultStatus = "Failed"
+                $errDetail = "The change could not be confirmed afterwards."
+                $exitCode = 1
+            }
         } else {
             $verified = $true
         }
@@ -291,7 +313,7 @@ function Invoke-TransactionalOperation {
 function Get-TransactionReport {
     <#
         .SYNOPSIS
-            Summarizes Success, Failed, Skipped, and PendingRestart counts; never reports OverallSuccess if any operation failed.
+            Counts results by kind; never reports OverallSuccess if an operation failed or was only partly done.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -310,6 +332,7 @@ function Get-TransactionReport {
     }
 
     $successCount = @($records | Where-Object { $_.result -eq "Success" }).Count
+    $partialCount = @($records | Where-Object { $_.result -eq "Partial" }).Count
     $failedCount = @($records | Where-Object { $_.result -eq "Failed" }).Count
     $skippedCount = @($records | Where-Object { $_.result -eq "Skipped" }).Count
     $pendingCount = @($records | Where-Object { $_.result -eq "PendingRestart" }).Count
@@ -318,10 +341,11 @@ function Get-TransactionReport {
         SessionId      = $Session.SessionId
         Total          = $records.Count
         Success        = $successCount
+        Partial        = $partialCount
         Failed         = $failedCount
         Skipped        = $skippedCount
         PendingRestart = $pendingCount
-        OverallSuccess = ($failedCount -eq 0)
+        OverallSuccess = ($failedCount -eq 0 -and $partialCount -eq 0)
         JournalPath    = $Session.JournalPath
     }
 }

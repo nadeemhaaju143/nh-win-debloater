@@ -1,9 +1,9 @@
 <#
     .SYNOPSIS
-        NH Win Debloater - Root PowerShell Launcher Wrapper
+        NH Win Debloater - start the downloaded copy
     .DESCRIPTION
-        Lightweight root launcher that forwards parameters (-CLI, -DryRun, -Silent, -Branch)
-        directly to Get-NHWinDebloater.ps1 with post-exit session cleanup.
+        Passes its parameters to Get-NHWinDebloater.ps1 in the same folder, or to the current one from GitHub if
+        that file is missing. Exit codes: 0 done, 1 some changes failed, 2 stopped, 5 no administrator rights.
         Developed by Nadeem - NH Digital (https://nhdigital.shop).
     .EXAMPLE
         .\run.ps1
@@ -12,48 +12,21 @@
     .EXAMPLE
         .\run.ps1 -DryRun
 #>
+[CmdletBinding()]
+param(
+    [switch]$DryRun,
+    [switch]$CLI,
+    [switch]$Silent,
+    [string]$Branch = "main"
+)
 
-function Invoke-NHWinDebloaterRun {
-    [CmdletBinding()]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSProvideCommentHelp', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingEmptyCatchBlock', '')]
-    param(
-        [switch]$DryRun,
-        [switch]$CLI,
-        [switch]$Silent,
-        [string]$Branch = "main"
-    )
-
-    $targetScript = Join-Path $PSScriptRoot "Get-NHWinDebloater.ps1"
-    try {
-        if (Test-Path $targetScript) {
-            & $targetScript -DryRun:$DryRun -CLI:$CLI -Silent:$Silent -Branch $Branch
-        } else {
-            $remoteUrl = "https://raw.githubusercontent.com/nadeemhaaju143/nh-win-debloater/$Branch/Get-NHWinDebloater.ps1"
-            $remoteScript = Invoke-RestMethod -Uri $remoteUrl -UseBasicParsing
-            & ([ScriptBlock]::Create($remoteScript)) -DryRun:$DryRun -CLI:$CLI -Silent:$Silent -Branch $Branch
-        }
-    }
-    finally {
-        # Post-Exit Temp & Session Cleanup (Preserving Backups in %LOCALAPPDATA%\NHWinDebloater\Backups)
-        $cleanPatterns = @(
-            "NHWinDebloater*",
-            "nh-win-debloater*"
-        )
-        foreach ($pattern in $cleanPatterns) {
-            $tempTargets = Get-Item -Path (Join-Path $env:TEMP $pattern) -ErrorAction SilentlyContinue
-            foreach ($target in $tempTargets) {
-                if ($target.FullName -notlike "*LOCALAPPDATA*" -and $target.FullName -notlike "*Backups*" -and $target.FullName -notlike "*Logs*") {
-                    try {
-                        Remove-Item -Path $target.FullName -Recurse -Force -ErrorAction SilentlyContinue
-                    } catch {
-                        # Transient lock ignored
-                    }
-                }
-            }
-        }
-    }
+$options = @{ DryRun = $DryRun; CLI = $CLI; Silent = $Silent; Branch = $Branch }
+$launcher = if ($PSScriptRoot) { Join-Path $PSScriptRoot "Get-NHWinDebloater.ps1" } else { "" }
+if (-not $launcher -or -not (Test-Path -LiteralPath $launcher)) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $launcher = [ScriptBlock]::Create((Invoke-RestMethod -Uri "https://raw.githubusercontent.com/nadeemhaaju143/nh-win-debloater/$Branch/Get-NHWinDebloater.ps1" -UseBasicParsing -ErrorAction Stop))
 }
+$global:LASTEXITCODE = 2
+& $launcher @options
 
-Invoke-NHWinDebloaterRun @args
+if ($PSScriptRoot) { exit $global:LASTEXITCODE }

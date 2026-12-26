@@ -5,8 +5,8 @@
         Disables Windows consumer features and promotional lock screen ads,
         manages classic context menu, mouse precision, sticky keys, fast startup,
         storage sense, Windows Update reboot policies, and optional Windows features
-        (Sandbox, WSL), creates System Restore Points, and captures pre-modification
-        registry snapshots for transactional rollback.
+        (Sandbox, WSL), creates System Restore Points, and loads the profile for new
+        accounts. Registry values are written by RegistryProvider.psm1, which records them for undo.
     .MODULEVERSION
         1.4.0
 #>
@@ -16,9 +16,20 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseOutputTypeCorrectly', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingEmptyCatchBlock', '')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'WhatIf is passed on to Set-RecordedRegistryValue, which calls ShouldProcess')]
 param()
 
+# Import what is missing, so this module works whichever module is loaded first
+foreach ($dependency in @{ RegistryProvider = "Set-RecordedRegistryValue"; ServiceProvider = "Set-SafeServiceState"; TaskProvider = "Set-ScheduledTaskEnabledState" }.GetEnumerator()) {
+    if (-not (Test-Path -Path "function:$($dependency.Value)")) {
+        Import-Module (Join-Path $PSScriptRoot "$($dependency.Key).psm1") -Global
+    }
+}
+
+$script:EnterpriseOnlyNote = "Windows Home and Pro ignore this policy; the per-user values do the work there."
+
 function Set-TweakRegistryValue {
+    # Kept as the name every tweak uses; Set-RecordedRegistryValue does the work
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory = $true)]
@@ -31,54 +42,32 @@ function Set-TweakRegistryValue {
         [object]$Value,
 
         [ValidateSet("DWord", "String", "Binary", "MultiString", "ExpandString", "QWord")]
-        [string]$PropertyType = "DWord"
+        [string]$PropertyType = "DWord",
+
+        [string]$Category
     )
+    return Set-RecordedRegistryValue -Path $Path -Name $Name -Value $Value -PropertyType $PropertyType -Category $Category -WhatIf:$WhatIfPreference
+}
 
-    if ($env:NH_DEBLOAT_TARGET_SCOPE -eq "CurrentUser" -and $Path -like "HKLM:\*") {
-        return [PSCustomObject]@{
-            Path   = $Path
-            Name   = $Name
-            Value  = $Value
-            Status = "Skipped (CurrentUser scope)"
-        }
+function Add-ResultNote {
+    # Adds a plain remark to tweak results, for example when Windows only partly supports the value
+    param([object[]]$Result, [string]$Note)
+    foreach ($row in $Result) {
+        $text = (@($row.Message, $Note) | Where-Object { $_ }) -join " "
+        $row | Add-Member -MemberType NoteProperty -Name Message -Value $text -Force
     }
+}
 
-    if ($PSCmdlet.ShouldProcess("Key: $Path, Name: $Name", "Set Registry Value to $Value")) {
-        try {
-            if (-not (Test-Path $Path)) {
-                New-Item -Path $Path -Force -ErrorAction Stop | Out-Null
-            }
-            New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $PropertyType -Force -ErrorAction Stop | Out-Null
-            return [PSCustomObject]@{
-                Path   = $Path
-                Name   = $Name
-                Value  = $Value
-                Status = "Success"
-            }
-        }
-        catch {
-            return [PSCustomObject]@{
-                Path   = $Path
-                Name   = $Name
-                Value  = $Value
-                Status = "Error: $($_.Exception.Message)"
-            }
-        }
-    }
-    else {
-        return [PSCustomObject]@{
-            Path   = $Path
-            Name   = $Name
-            Value  = $Value
-            Status = "Preview"
-        }
-    }
+function Test-CurrentUserScope {
+    return ($env:NH_DEBLOAT_TARGET_SCOPE -eq "CurrentUser")
 }
 
 function Set-ConsumerFeatureTweak {
     <#
         .SYNOPSIS
             Disables Windows consumer features and silent background app installations.
+        .DESCRIPTION
+            ContentDeliveryAllowed is left alone, because Windows Spotlight pictures use the same service.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -91,14 +80,15 @@ function Set-ConsumerFeatureTweak {
     $cloudPolicyVal = if ($Disable) { 1 } else { 0 }
     $cdmVal = if ($Disable) { 0 } else { 1 }
 
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name "DisableWindowsConsumerFeatures" -Value $cloudPolicyVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name "DisableCloudOptimizedContent" -Value $cloudPolicyVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    foreach ($policy in @("DisableWindowsConsumerFeatures", "DisableCloudOptimizedContent")) {
+        $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name $policy -Value $cloudPolicyVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    }
+    if (-not (Test-EnterpriseEdition)) { Add-ResultNote -Result $ops -Note $script:EnterpriseOnlyNote }
 
     $cdmPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
-    $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "ContentDeliveryAllowed" -Value $cdmVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "OemPreInstalledAppsEnabled" -Value $cdmVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "PreInstalledAppsEnabled" -Value $cdmVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "SilentInstalledAppsEnabled" -Value $cdmVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    foreach ($valueName in @("OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "SilentInstalledAppsEnabled")) {
+        $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name $valueName -Value $cdmVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    }
 
     return $ops.ToArray()
 }
@@ -140,21 +130,11 @@ function Set-ClassicContextMenuTweak {
         [bool]$EnableClassic = $true
     )
 
-    $clsidPath = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
-
+    $rootClsid = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
     if ($EnableClassic) {
-        return (Set-TweakRegistryValue -Path $clsidPath -Name "(Default)" -Value "" -PropertyType "String" -WhatIf:$WhatIfPreference)
-    } else {
-        if ($PSCmdlet.ShouldProcess("CLSID: {86ca1aa0-34aa-4e8b-a509-50c905bae2a2}", "Revert to Windows 11 Modern Context Menu")) {
-            $rootClsid = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
-            if (Test-Path $rootClsid) {
-                Remove-Item -Path $rootClsid -Recurse -Force -ErrorAction SilentlyContinue
-            }
-            return [PSCustomObject]@{ Path = $rootClsid; Name = ""; Value = "Removed"; Status = "Success" }
-        } else {
-            return [PSCustomObject]@{ Path = $clsidPath; Name = ""; Value = "Removed"; Status = "Preview" }
-        }
+        return (Set-TweakRegistryValue -Path "$rootClsid\InprocServer32" -Name "(Default)" -Value "" -PropertyType "String" -WhatIf:$WhatIfPreference)
     }
+    return (Remove-RecordedRegistryKey -Path $rootClsid -Category "Shell" -WhatIf:$WhatIfPreference)
 }
 
 function Set-MousePrecisionTweak {
@@ -309,10 +289,22 @@ function Set-OptionalFeatureState {
     }
 }
 
+function Get-LatestRestorePoint {
+    # Newest restore point as SequenceNumber and Time, or nothing. Throws without administrator rights.
+    $point = @(Get-ComputerRestorePoint -ErrorAction Stop | Sort-Object -Property SequenceNumber -Descending)[0]
+    if (-not $point) { return }
+    $time = if ($point.CreationTime -is [datetime]) { $point.CreationTime } else { [System.Management.ManagementDateTimeConverter]::ToDateTime($point.CreationTime) }
+    return [PSCustomObject]@{ SequenceNumber = [int]$point.SequenceNumber; Time = $time }
+}
+
 function New-DebloatRestorePoint {
     <#
         .SYNOPSIS
-            Creates a System Restore checkpoint before applying modifications.
+            Creates a System Restore checkpoint before applying modifications and checks that it really exists.
+        .DESCRIPTION
+            Status is Success (a new point exists), Existing (Windows made none because there is one from the
+            last 24 hours, see Message and RestorePointTime), Preview, or Error with the reason in Message.
+            OnWait runs about five times a second while waiting, so a window can stay responsive.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject])]
@@ -321,65 +313,71 @@ function New-DebloatRestorePoint {
         [string]$Description = "NH Win Debloater Pre-Debloat Checkpoint",
 
         [Parameter(Mandatory = $false)]
-        [int]$TimeoutSeconds = 18
+        [int]$TimeoutSeconds = 150,
+
+        [Parameter(Mandatory = $false)]
+        [scriptblock]$OnWait
     )
 
-    if ($PSCmdlet.ShouldProcess("System Restore Point", "Create checkpoint: '$Description'")) {
-        $job = $null
-        try {
-            $job = Start-Job -ScriptBlock {
-                Checkpoint-Computer -Description $using:Description -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
-            }
+    $result = [PSCustomObject]@{
+        Status           = "Preview"
+        Description      = $Description
+        Timestamp        = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        Message          = "System restore point '$Description' would be created."
+        RestorePointTime = $null
+    }
+    if (-not $PSCmdlet.ShouldProcess("System Restore Point", "Create checkpoint: '$Description'")) { return $result }
 
-            $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-            while ($job.State -eq "Running" -and (Get-Date) -lt $deadline) {
-                Start-Sleep -Milliseconds 200
-                try {
-                    if ([System.Windows.Forms.Application]) {
-                        [System.Windows.Forms.Application]::DoEvents()
-                    }
-                } catch {}
-            }
+    $job = $null
+    $problem = ""
+    try {
+        $before = Get-LatestRestorePoint
+        $lastNumber = if ($before) { $before.SequenceNumber } else { 0 }
 
-            if ($job.State -eq "Running") {
-                Stop-Job -Job $job -ErrorAction SilentlyContinue
-                Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
-                return [PSCustomObject]@{
-                    Status      = "Error"
-                    Description = $Description
-                    Timestamp   = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-                    Message     = "System Restore Point timed out after ${TimeoutSeconds}s."
-                }
-            }
+        $job = Start-Job -ScriptBlock {
+            Checkpoint-Computer -Description $using:Description -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
+        }
+        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+        while ($job.State -in @("NotStarted", "Running") -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 200
+            if ($OnWait) { & $OnWait | Out-Null }
+        }
+        if ($job.State -in @("NotStarted", "Running")) {
+            $problem = "Windows did not finish the restore point within $TimeoutSeconds seconds."
+        }
+        else {
+            try { $null = Receive-Job -Job $job -ErrorAction Stop -WarningAction SilentlyContinue }
+            catch { $problem = $_.Exception.Message }
+        }
 
-            $null = Receive-Job -Job $job -ErrorAction Stop
+        # What counts is the list of restore points, not whether the command complained
+        $after = Get-LatestRestorePoint
+        if ($after -and $after.SequenceNumber -gt $lastNumber) {
+            $result.Status = "Success"
+            $result.Message = "Restore point created."
+            $result.RestorePointTime = $after.Time
+        }
+        elseif ($after -and $after.Time -gt (Get-Date).AddHours(-24)) {
+            $result.Status = "Existing"
+            $result.Message = "Windows already has a restore point from $($after.Time.ToString('yyyy-MM-dd HH:mm')); no new one was made."
+            $result.RestorePointTime = $after.Time
+        }
+        else {
+            $result.Status = "Error"
+            $result.Message = if ($problem) { $problem } else { "Windows made no restore point. Check that System Protection is on for the Windows drive." }
+        }
+    }
+    catch {
+        $result.Status = "Error"
+        $result.Message = $_.Exception.Message
+    }
+    finally {
+        if ($job) {
+            Stop-Job -Job $job -ErrorAction SilentlyContinue
             Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
-            return [PSCustomObject]@{
-                Status      = "Success"
-                Description = $Description
-                Timestamp   = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-            }
-        }
-        catch {
-            if ($job) {
-                Stop-Job -Job $job -ErrorAction SilentlyContinue
-                Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
-            }
-            return [PSCustomObject]@{
-                Status      = "Error"
-                Description = $Description
-                Timestamp   = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-                Message     = $_.Exception.Message
-            }
         }
     }
-    else {
-        return [PSCustomObject]@{
-            Status      = "Preview"
-            Description = "WhatIf: System restore point '$Description' would be created."
-            Timestamp   = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-        }
-    }
+    return $result
 }
 
 function Export-RegistrySnapshot {
@@ -445,14 +443,23 @@ function Export-RegistrySnapshot {
         }
     }
 
-    $snapshotData | ConvertTo-Json -Depth 4 | Set-Content -Path $snapshotFile -Encoding UTF8
+    # Checked before it gets its final name, so a full disk cannot leave a useless snapshot behind
+    $tempFile = "$snapshotFile.tmp"
+    ConvertTo-Json -InputObject $snapshotData.ToArray() -Depth 4 | Set-Content -Path $tempFile -Encoding UTF8 -ErrorAction Stop
+    $saved = Get-Content -Path $tempFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+    if (@($saved).Count -ne $snapshotData.Count) { throw "The registry snapshot could not be saved completely." }
+    Move-Item -Path $tempFile -Destination $snapshotFile -Force -ErrorAction Stop
     return $snapshotFile
 }
 
 function Restore-RegistrySnapshot {
     <#
         .SYNOPSIS
-            Restores previous registry values from a JSON snapshot file.
+            Restores registry values from a snapshot file of an older version.
+        .DESCRIPTION
+            Such a file holds every value of whole keys. Only values this tool is known to write are restored;
+            the others are the user's own and are counted in one 'Skipped' row. Values that did not exist when the
+            snapshot was made are not in the file and cannot be removed with it; Undo-DebloatSession can do that.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -470,71 +477,42 @@ function Restore-RegistrySnapshot {
 
     $data = Get-Content -Path $SnapshotPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $results = [System.Collections.Generic.List[PSCustomObject]]::new()
-
-    $hasCategoryFilter = ($null -ne $Categories -and $Categories.Count -gt 0 -and ($Categories -notcontains "All") -and ($Categories -notcontains "Tweaks"))
+    $filterCategories = ($Categories -and $Categories -notcontains "All" -and $Categories -notcontains "Tweaks")
+    $foreignCount = 0
 
     foreach ($entry in $data) {
-        $entryCategory = "Tweaks"
-        if ($entry.Path -match "Copilot|WindowsAI|ClickToDo|Paint|Notepad|\\Edge") { $entryCategory = "AI" }
-        elseif ($entry.Path -match "DataCollection|Privacy|AdvertisingInfo|SearchSettings") { $entryCategory = "Privacy" }
-        elseif ($entry.Path -match "Explorer|ContentDeliveryManager|CloudContent") { $entryCategory = "Shell" }
-        elseif ($entry.Path -match "GameDVR|GameBar|DeliveryOptimization|DiagTrack") { $entryCategory = "Gaming" }
-        elseif ($entry.Path -match "Control Panel|StickyKeys|Power|WindowsUpdate|StorageSense|BitLocker") { $entryCategory = "Extras" }
-
-        if ($hasCategoryFilter -and ($Categories -notcontains $entryCategory)) {
+        if (-not (Test-KnownTweakValue -Path $entry.Path -Name $entry.Name)) {
+            $foreignCount++
             continue
         }
+        $category = Get-ChangeCategory -Path $entry.Path -Name $entry.Name
+        if ($filterCategories -and $Categories -notcontains $category) { continue }
 
-        if ($PSCmdlet.ShouldProcess("Registry Key: $($entry.Path), Name: $($entry.Name)", "Restore previous value: $($entry.Value)")) {
-            try {
-                if (-not (Test-Path $entry.Path)) {
-                    New-Item -Path $entry.Path -Force -ErrorAction Stop | Out-Null
-                }
-                $propType = if ($entry.PSObject.Properties["PropertyType"] -and -not [string]::IsNullOrWhiteSpace($entry.PropertyType) -and $entry.PropertyType -ne "Unknown") {
-                    [string]$entry.PropertyType
-                } else {
-                    $null
-                }
-                if ($propType) {
-                    $valToWrite = $entry.Value
-                    if ($propType -eq "Binary" -and $valToWrite -is [System.Collections.IEnumerable] -and $valToWrite -isnot [byte[]] -and $valToWrite -isnot [string]) {
-                        $valToWrite = [byte[]]$valToWrite
-                    } elseif ($propType -eq "MultiString" -and $valToWrite -is [System.Collections.IEnumerable] -and $valToWrite -isnot [string[]]) {
-                        $valToWrite = [string[]]$valToWrite
-                    }
-                    New-ItemProperty -Path $entry.Path -Name $entry.Name -Value $valToWrite -PropertyType $propType -Force -ErrorAction Stop | Out-Null
-                } else {
-                    New-ItemProperty -Path $entry.Path -Name $entry.Name -Value $entry.Value -Force -ErrorAction Stop | Out-Null
-                }
-                $results.Add([PSCustomObject]@{
-                    Path     = $entry.Path
-                    Name     = $entry.Name
-                    Value    = $entry.Value
-                    Category = $entryCategory
-                    Status   = "Restored"
-                })
-            }
-            catch {
-                $results.Add([PSCustomObject]@{
-                    Path     = $entry.Path
-                    Name     = $entry.Name
-                    Value    = $entry.Value
-                    Category = $entryCategory
-                    Status   = "Error: $($_.Exception.Message)"
-                })
-            }
-        }
-        else {
-            $results.Add([PSCustomObject]@{
+        # The oldest snapshots have no type
+        $kind = [string]$entry.PropertyType
+        if (-not $kind -or $kind -eq "Unknown") { $kind = if ($entry.Value -is [int]) { "DWord" } else { "String" } }
+
+        $apply = $PSCmdlet.ShouldProcess("Registry Key: $($entry.Path), Name: $($entry.Name)", "Restore previous value: $($entry.Value)")
+        $previous = [PSCustomObject]@{ Path = $entry.Path; Name = $entry.Name; Existed = $true; Value = $entry.Value; ValueKind = $kind }
+        $restored = Restore-TypedRegistryEntry -PreviousState $previous -Confirm:$false -WhatIf:(-not $apply)
+        $results.Add([PSCustomObject]@{
                 Path     = $entry.Path
                 Name     = $entry.Name
                 Value    = $entry.Value
-                Category = $entryCategory
-                Status   = "Preview"
+                Category = $category
+                Status   = $restored.Status
             })
-        }
     }
 
+    if ($foreignCount -gt 0 -and -not $filterCategories) {
+        $results.Add([PSCustomObject]@{
+                Path     = $SnapshotPath
+                Name     = ""
+                Value    = $null
+                Category = "Other"
+                Status   = "Skipped ($foreignCount values that this tool does not write were left alone)"
+            })
+    }
     return @($results.ToArray())
 }
 
@@ -597,38 +575,34 @@ function Set-TelemetryServiceTweak {
         [bool]$DisableServices = $true
     )
 
-    $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
-    $targetServices = @("DiagTrack", "dmwappushservice")
-    $startType = if ($DisableServices) { "Disabled" } else { "Automatic" }
-
-    foreach ($svcName in $targetServices) {
-        if ($PSCmdlet.ShouldProcess("Service: $svcName", "Set StartupType to $startType")) {
-            try {
-                $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
-                if ($svc) {
-                    if ($DisableServices -and $svc.Status -eq "Running") {
-                        Stop-Service -Name $svcName -Force -ErrorAction SilentlyContinue
-                    }
-                    Set-Service -Name $svcName -StartupType $startType -ErrorAction SilentlyContinue
-                    $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $startType; Status = "Success" })
-                } else {
-                    $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $startType; Status = "Skipped (Not Found)" })
-                }
-            } catch {
-                $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $startType; Status = "Error: $($_.Exception.Message)" })
-            }
-        } else {
-            $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $startType; Status = "Preview" })
-        }
+    # Windows defaults: DiagTrack starts automatically, dmwappushservice on demand
+    foreach ($service in @(@{ Name = "DiagTrack"; Default = "Automatic" }, @{ Name = "dmwappushservice"; Default = "Manual" })) {
+        $startType = if ($DisableServices) { "Disabled" } else { $service.Default }
+        Set-RecordedServiceStart -ServiceName $service.Name -StartType $startType -Category "Privacy" -WhatIf:$WhatIfPreference
     }
+}
 
-    return $ops.ToArray()
+function Set-RecordedServiceStart {
+    # Set-SafeServiceState with the result shape that the tweaks use
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param([string]$ServiceName, [string]$StartType, [string]$Category)
+
+    $status = "Skipped (CurrentUser scope)"
+    if (-not (Test-CurrentUserScope)) {
+        $status = (Set-SafeServiceState -ServiceName $ServiceName -TargetStartType $StartType -Category $Category -Confirm:$false -WhatIf:$WhatIfPreference).Status
+        if ($status -eq "NotFound") { $status = "Skipped (Not Found)" }
+        elseif ($status -eq "SkippedProtected") { $status = "Skipped (Protected)" }
+    }
+    return [PSCustomObject]@{ Path = "Service:\$ServiceName"; Name = "StartupType"; Value = $StartType; Status = $status }
 }
 
 function Set-StartMenuRecommendedTweak {
     <#
         .SYNOPSIS
-            Hides the Recommended section and recent item tracking in the Windows 11 Start Menu.
+            Hides the Recommended section, app-launch tracking and account notices in the Windows 11 Start Menu.
+        .DESCRIPTION
+            HideRecommendedSection exists as a machine and as a user policy. For 'all users' the machine policy is
+            used, otherwise the user policy, so only the selected account or only new accounts are changed.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -640,10 +614,16 @@ function Set-StartMenuRecommendedTweak {
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
     $recVal = if ($HideRecommended) { 1 } else { 0 }
     $trackVal = if ($HideRecommended) { 0 } else { 1 }
+    $policyPath = if ($env:NH_DEBLOAT_TARGET_SCOPE -in @("CurrentUser", "DefaultUser")) {
+        "HKCU:\Software\Policies\Microsoft\Windows\Explorer"
+    } else {
+        "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer"
+    }
 
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer" -Name "HideRecommendedSection" -Value $recVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "Start_TrackProgs" -Value $trackVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "Start_AccountNotifications" -Value $trackVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    $ops.Add((Set-TweakRegistryValue -Path $policyPath -Name "HideRecommendedSection" -Value $recVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    foreach ($valueName in @("Start_TrackProgs", "Start_AccountNotifications")) {
+        $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name $valueName -Value $trackVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    }
 
     return $ops.ToArray()
 }
@@ -674,6 +654,9 @@ function Set-TelemetryScheduledTasksTweak {
     <#
         .SYNOPSIS
             Disables Windows Customer Experience Improvement Program and diagnostic scheduled tasks.
+        .DESCRIPTION
+            The Compatibility Appraiser is matched by the start of its name, because newer Windows 11 builds call it
+            'Microsoft Compatibility Appraiser Exp'. Tasks belong to the whole PC, so 'current user' skips them.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -683,34 +666,29 @@ function Set-TelemetryScheduledTasksTweak {
     )
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
+    $action = if ($DisableTasks) { "Disable Task" } else { "Enable Task" }
     $tasks = @(
         @{ Path = "\Microsoft\Windows\Customer Experience Improvement Program\"; Name = "Consolidator" },
-        @{ Path = "\Microsoft\Windows\Application Experience\"; Name = "Microsoft Compatibility Appraiser" },
+        @{ Path = "\Microsoft\Windows\Application Experience\"; Name = "Microsoft Compatibility Appraiser*" },
         @{ Path = "\Microsoft\Windows\Application Experience\"; Name = "ProgramDataUpdater" }
     )
 
     foreach ($t in $tasks) {
-        $taskFull = "$($t.Path)$($t.Name)"
-        $action = if ($DisableTasks) { "Disable Task" } else { "Enable Task" }
-
-        if ($PSCmdlet.ShouldProcess("Scheduled Task: $taskFull", $action)) {
-            try {
-                $existing = Get-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue
-                if ($existing) {
-                    if ($DisableTasks) {
-                        Disable-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue | Out-Null
-                    } else {
-                        Enable-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue | Out-Null
-                    }
-                    $ops.Add([PSCustomObject]@{ Path = $t.Path; Name = $t.Name; Value = $action; Status = "Success" })
-                } else {
-                    $ops.Add([PSCustomObject]@{ Path = $t.Path; Name = $t.Name; Value = $action; Status = "Skipped (Not Found)" })
-                }
-            } catch {
-                $ops.Add([PSCustomObject]@{ Path = $t.Path; Name = $t.Name; Value = $action; Status = "Error: $($_.Exception.Message)" })
+        if (Test-CurrentUserScope) {
+            $ops.Add([PSCustomObject]@{ Path = $t.Path; Name = $t.Name; Value = $action; Status = "Skipped (CurrentUser scope)" })
+            continue
+        }
+        $found = @(Get-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue)
+        if ($found.Count -eq 0) {
+            $ops.Add([PSCustomObject]@{ Path = $t.Path; Name = $t.Name; Value = $action; Status = "Skipped (Not Found)" })
+        }
+        foreach ($task in $found) {
+            $change = if ($DisableTasks) {
+                Disable-TelemetryScheduledTask -TaskPath $t.Path -TaskName $task.TaskName -Confirm:$false -WhatIf:$WhatIfPreference
+            } else {
+                Set-ScheduledTaskEnabledState -TaskPath $t.Path -TaskName $task.TaskName -Enabled $true -Confirm:$false -WhatIf:$WhatIfPreference
             }
-        } else {
-            $ops.Add([PSCustomObject]@{ Path = $t.Path; Name = $t.Name; Value = $action; Status = "Preview" })
+            $ops.Add([PSCustomObject]@{ Path = $t.Path; Name = $task.TaskName; Value = $action; Status = $change.Status })
         }
     }
 
@@ -734,7 +712,8 @@ function Set-HibernationStorageTweak {
     if ($PSCmdlet.ShouldProcess("System Power Management", $action)) {
         try {
             $arg = if ($DisableHibernation) { "/hibernate off" } else { "/hibernate on" }
-            Start-Process -FilePath "powercfg.exe" -ArgumentList $arg -NoNewWindow -Wait -ErrorAction Stop
+            $process = Start-Process -FilePath "powercfg.exe" -ArgumentList $arg -NoNewWindow -Wait -PassThru -ErrorAction Stop
+            if ($process.ExitCode -ne 0) { throw "powercfg returned $($process.ExitCode)." }
             return [PSCustomObject]@{ Path = "powercfg.exe"; Name = "Hibernation"; Value = $arg; Status = "Success" }
         } catch {
             return [PSCustomObject]@{ Path = "powercfg.exe"; Name = "Hibernation"; Value = $action; Status = "Error: $($_.Exception.Message)" }
@@ -747,7 +726,9 @@ function Set-HibernationStorageTweak {
 function Set-MultitaskingTweak {
     <#
         .SYNOPSIS
-            Configures Windows 11 Snap Assist and multitasking suggestions.
+            Turns off Windows 11 Snap Assist suggestions, snap groups and the snap bar.
+        .DESCRIPTION
+            The layout popup on the maximize button has its own option (DisableSnapFlyout) and Alt+Tab is not changed.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -760,10 +741,9 @@ function Set-MultitaskingTweak {
     $advPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
     $val = if ($DisableSnapSuggestions) { 0 } else { 1 }
 
-    $ops.Add((Set-TweakRegistryValue -Path $advPath -Name "SnapAssist" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $advPath -Name "EnableTaskGroups" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $advPath -Name "EnableSnapAssistFlyout" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $advPath -Name "EnableSnapBar" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    foreach ($valueName in @("SnapAssist", "EnableTaskGroups", "EnableSnapBar")) {
+        $ops.Add((Set-TweakRegistryValue -Path $advPath -Name $valueName -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    }
 
     return $ops.ToArray()
 }
@@ -771,7 +751,9 @@ function Set-MultitaskingTweak {
 function Set-SettingsHomeTweak {
     <#
         .SYNOPSIS
-            Disables recommended cards, Microsoft 365 ads, and promotional suggestions on the Windows 11 Settings home page.
+            Turns off suggested content in the Windows Settings app.
+        .DESCRIPTION
+            The Home page itself stays. Microsoft documents no value that removes its cards, so none is written.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -781,14 +763,13 @@ function Set-SettingsHomeTweak {
     )
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
-    $advPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
     $cdmPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
     $val = if ($DisableHomeRecommendations) { 0 } else { 1 }
 
-    $ops.Add((Set-TweakRegistryValue -Path $advPath -Name "ShowSettingsHome" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "SubscribedContent-338393Enabled" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "SubscribedContent-353694Enabled" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "SubscribedContent-353696Enabled" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    foreach ($valueName in @("SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled")) {
+        $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name $valueName -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    }
+    Add-ResultNote -Result $ops -Note "Suggested content is off; the Settings Home page itself stays."
     return $ops.ToArray()
 }
 
@@ -830,6 +811,7 @@ function Set-WindowsSpotlightTweak {
     $ops.Add((Set-TweakRegistryValue -Path $cloudPath -Name "DisableWindowsSpotlightOnActionCenter" -Value $policyVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
     $ops.Add((Set-TweakRegistryValue -Path $cloudPath -Name "DisableWindowsSpotlightOnSettings" -Value $policyVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
     $ops.Add((Set-TweakRegistryValue -Path $cloudPath -Name "DisableWindowsSpotlightWindowsWelcomeExperience" -Value $policyVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    if (-not (Test-EnterpriseEdition)) { Add-ResultNote -Result $ops -Note $script:EnterpriseOnlyNote }
     $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name "RotatingLockScreenEnabled" -Value $cdmVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
 
     return $ops.ToArray()
@@ -838,7 +820,10 @@ function Set-WindowsSpotlightTweak {
 function Set-CopilotAITweak {
     <#
         .SYNOPSIS
-            Disables Windows Copilot policies, taskbar button, and optionally removes Copilot AppX packages.
+            Disables the old Windows Copilot sidebar and taskbar button, and optionally removes the Copilot app.
+        .DESCRIPTION
+            Microsoft's TurnOffWindowsCopilot policy does not cover the current Copilot app; only removing it does.
+            The app is removed through Remove-DebloatApp for the selected scope.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -851,33 +836,32 @@ function Set-CopilotAITweak {
     )
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
-    $copilotVal = if ($DisableCopilot) { 1 } else { 0 }
-    $btnVal = if ($DisableCopilot) { 0 } else { 1 }
 
-    $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot" -Name "TurnOffWindowsCopilot" -Value $copilotVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot" -Name "TurnOffWindowsCopilot" -Value $copilotVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ShowCopilotButton" -Value $btnVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    # Removing only the app must not switch the policy back on
+    if ($DisableCopilot -or -not $RemoveAppxPackage) {
+        $copilotVal = if ($DisableCopilot) { 1 } else { 0 }
+        $btnVal = if ($DisableCopilot) { 0 } else { 1 }
+        $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot" -Name "TurnOffWindowsCopilot" -Value $copilotVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot" -Name "TurnOffWindowsCopilot" -Value $copilotVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ShowCopilotButton" -Value $btnVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        Add-ResultNote -Result $ops -Note "Covers the old Copilot sidebar and button, not the Copilot app."
+    }
 
-    if ($RemoveAppxPackage) {
-        $copilotPkgs = @("Microsoft.Copilot", "Microsoft.Windows.Copilot")
-        foreach ($pkg in $copilotPkgs) {
-            if ($PSCmdlet.ShouldProcess("AppX Package: $pkg", "Remove Copilot AppX Package")) {
-                try {
-                    $found = Get-AppxPackage -Name "*$pkg*" -ErrorAction SilentlyContinue
-                    if ($found) {
-                        foreach ($item in @($found)) {
-                            Remove-AppxPackage -Package $item.PackageFullName -ErrorAction Stop
-                            $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $item.Name; Value = "Removed"; Status = "Success" })
-                        }
-                    } else {
-                        $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $pkg; Value = "Not Found"; Status = "Skipped" })
-                    }
-                } catch {
-                    $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $pkg; Value = "Error"; Status = "Error: $($_.Exception.Message)" })
-                }
-            } else {
-                $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $pkg; Value = "Remove Package"; Status = "Preview" })
+    if ($RemoveAppxPackage -and -not $env:NH_DEBLOAT_TARGET_SCOPE) {
+        # Never guess for whom an app should be removed
+        $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = "Microsoft.Copilot"; Value = "Removed"; Status = "Skipped (no target scope selected)" })
+    } elseif ($RemoveAppxPackage) {
+        if (-not (Test-Path -Path "function:Remove-DebloatApp")) {
+            Import-Module (Join-Path $PSScriptRoot "AppManager.psm1") -Global
+        }
+        $presetsPath = Join-Path (Split-Path -Parent $PSScriptRoot) "Presets"
+        foreach ($removal in @(Remove-DebloatApp -AppIdList @("Microsoft.Copilot") -TargetScope $env:NH_DEBLOAT_TARGET_SCOPE -PresetsPath $presetsPath -Confirm:$false -WhatIf:$WhatIfPreference)) {
+            $status = switch -Wildcard ($removal.Status) {
+                "Failed" { "Error: $($removal.Message)" }
+                "Partial" { "Error: only partly removed. $($removal.Message)" }
+                default { $removal.Status }
             }
+            $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $removal.AppId; Value = "Removed"; Status = $status; Message = $removal.Message; Removal = $removal })
         }
     }
 
@@ -887,7 +871,10 @@ function Set-CopilotAITweak {
 function Set-RecallAITweak {
     <#
         .SYNOPSIS
-            Disables Windows Recall, screen analysis, Click to Do, and snapshot stores.
+            Disables Windows Recall snapshots and Click to Do on Copilot+ PCs.
+        .DESCRIPTION
+            Windows deletes snapshots that were already saved as soon as Recall is disabled; undo cannot bring them back.
+            Microsoft currently documents DisableClickToDo for Windows Insider builds only.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -898,14 +885,13 @@ function Set-RecallAITweak {
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
     $aiVal = if ($DisableRecall) { 1 } else { 0 }
-    $snapVal = if ($DisableRecall) { 0 } else { 1 }
 
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" -Name "DisableAIDataAnalysis" -Value $aiVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Policies\Microsoft\Windows\WindowsAI" -Name "DisableAIDataAnalysis" -Value $aiVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" -Name "AllowSnapshotStore" -Value $snapVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Policies\Microsoft\Windows\WindowsAI" -Name "AllowSnapshotStore" -Value $snapVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\ClickToDo" -Name "ClickToDoAllowed" -Value $snapVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\ClickToDo" -Name "ClickToDoAllowed" -Value $snapVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+    foreach ($root in @("HKLM:\SOFTWARE", "HKCU:\Software")) {
+        foreach ($policy in @("DisableAIDataAnalysis", "DisableClickToDo")) {
+            $ops.Add((Set-TweakRegistryValue -Path "$root\Policies\Microsoft\Windows\WindowsAI" -Name $policy -Value $aiVal -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        }
+    }
+    if ($DisableRecall) { Add-ResultNote -Result $ops -Note "Recall snapshots already saved are deleted for good. Click to Do is documented for Insider builds only." }
 
     return $ops.ToArray()
 }
@@ -913,7 +899,10 @@ function Set-RecallAITweak {
 function Set-ApplicationAITweak {
     <#
         .SYNOPSIS
-            Disables integrated AI features in Microsoft Edge, Paint (Cocreator), and Notepad (Cowriter).
+            Disables integrated AI features in Microsoft Edge, Paint and Notepad.
+        .DESCRIPTION
+            The Paint and Notepad policies are machine-wide. Paint needs build 22621.4870 or 26100.3360 and is documented
+            for Pro and above; Notepad needs version 11.2503.16.0.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -931,21 +920,20 @@ function Set-ApplicationAITweak {
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
 
     if ($DisableEdgeAI) {
-        $edgePath = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
-        $ops.Add((Set-TweakRegistryValue -Path $edgePath -Name "HubsSidebarEnabled" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-        $ops.Add((Set-TweakRegistryValue -Path $edgePath -Name "ComposeInlineEnabled" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        foreach ($policy in @("HubsSidebarEnabled", "ComposeInlineEnabled")) {
+            $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Edge" -Name $policy -Value 0 -PropertyType "DWord" -Category "AI" -WhatIf:$WhatIfPreference))
+        }
+        Add-ResultNote -Result $ops -Note "The Copilot icon in Edge can stay; turn it off in Edge under Settings > Copilot and sidebar."
     }
 
     if ($DisablePaintAI) {
-        $paintPath = "HKCU:\Software\Microsoft\Paint\Settings"
-        $ops.Add((Set-TweakRegistryValue -Path $paintPath -Name "EnableCocreator" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-        $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Policies\Microsoft\Paint" -Name "DisableCocreator" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        foreach ($policy in @("DisableCocreator", "DisableGenerativeFill", "DisableImageCreator")) {
+            $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint" -Name $policy -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        }
     }
 
     if ($DisableNotepadAI) {
-        $notepadPath = "HKCU:\Software\Microsoft\Notepad"
-        $ops.Add((Set-TweakRegistryValue -Path $notepadPath -Name "EnableAI" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-        $ops.Add((Set-TweakRegistryValue -Path "HKCU:\Software\Policies\Microsoft\Notepad" -Name "DisableCowriter" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\WindowsNotepad" -Name "DisableAIFeatures" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
     }
 
     return $ops.ToArray()
@@ -966,14 +954,20 @@ function Get-DebloatSafetyImpact {
         [int]$AppCount = 0,
 
         [Parameter(Mandatory = $false)]
-        [hashtable]$TweakFlags = @{}
+        [hashtable]$TweakFlags = @{},
+
+        # Recommendation of every selected app: safe, optional or unsafe
+        [Parameter(Mandatory = $false)]
+        [string[]]$SelectedAppTier = @()
     )
 
     $highImpactKeys = @("WindowsSandbox", "WSL")
-    $cautionKeys = @("TelemetryService", "Hibernation", "FastStartup", "StorageSense", "PaintAI", "NotepadAI", "SafeServicesOptional", "PowerUltimate")
+    $cautionKeys = @("TelemetryService", "Hibernation", "FastStartup", "StorageSense", "SafeServicesOptional", "PowerUltimate",
+        "BackgroundApps", "ClearStartPins", "ScheduledTasks", "StartRecommended", "RecallAI", "StickyKeys", "MousePrecision",
+        "Notifications", "Location", "BitLocker", "DriverUpdates", "LockScreen")
 
-    $hasHigh = $false
-    $hasCaution = $false
+    $hasHigh = @($SelectedAppTier | Where-Object { $_ -in @("unsafe", "high") }).Count -gt 0
+    $hasCaution = @($SelectedAppTier | Where-Object { $_ -in @("optional", "caution", "moderate") }).Count -gt 0
     $selectedTweakCount = 0
 
     foreach ($key in $TweakFlags.Keys) {
@@ -1003,7 +997,7 @@ function Get-DebloatSafetyImpact {
             TweakCount    = $selectedTweakCount
             TotalCount    = $totalOps
             SummaryText   = "$AppCount Apps - $selectedTweakCount Tweaks Selected"
-            Description   = "System virtualization features selected (Hyper-V / WSL)."
+            Description   = "Includes apps or features that you may rely on. Check the list before you continue."
         }
     }
     elseif ($hasCaution) {
@@ -1019,7 +1013,7 @@ function Get-DebloatSafetyImpact {
             TweakCount    = $selectedTweakCount
             TotalCount    = $totalOps
             SummaryText   = "$AppCount Apps - $selectedTweakCount Tweaks Selected"
-            Description   = "Advanced tweaks selected (Services / Hibernation / App AI)."
+            Description   = "Some selected items change how Windows or your apps behave. Check the list before you continue."
         }
     }
     else {
@@ -1040,114 +1034,18 @@ function Get-DebloatSafetyImpact {
     }
 }
 
+function Get-StartMenuStateFolder {
+    return "$env:LOCALAPPDATA\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState"
+}
 
-function Remove-OneDriveDeep {
-    <#
-        .SYNOPSIS
-            Performs complete deep removal of Microsoft OneDrive including processes, setup uninstall, AppX sync packages, Explorer navigation pane CLSID, and autostart keys.
-    #>
-    [CmdletBinding(SupportsShouldProcess = $true)]
-    [OutputType([PSCustomObject[]])]
-    param(
-        [Parameter(Mandatory = $false)]
-        [bool]$DisableOnly = $false
-    )
-
-    $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
-
-    # 1. Terminate running OneDrive processes
-    if ($PSCmdlet.ShouldProcess("Process: OneDrive", "Terminate process")) {
-        try {
-            $oneDriveProc = Get-Process -Name "OneDrive" -ErrorAction SilentlyContinue
-            if ($oneDriveProc) {
-                Stop-Process -Name "OneDrive" -Force -ErrorAction SilentlyContinue
-                $ops.Add([PSCustomObject]@{ Path = "Process"; Name = "OneDrive"; Value = "Terminated"; Status = "Success" })
-            }
-        } catch {
-            $ops.Add([PSCustomObject]@{ Path = "Process"; Name = "OneDrive"; Value = "Error"; Status = "Error: $($_.Exception.Message)" })
-        }
-    }
-
-    # 2. Execute OneDriveSetup /uninstall if not disable-only
-    if (-not $DisableOnly) {
-        $setupPaths = @(
-            "$env:SystemRoot\System32\OneDriveSetup.exe",
-            "$env:SystemRoot\SysWOW64\OneDriveSetup.exe",
-            "$env:LOCALAPPDATA\Microsoft\OneDrive\Update\OneDriveSetup.exe"
-        )
-        foreach ($setupExe in $setupPaths) {
-            if (Test-Path $setupExe) {
-                if ($PSCmdlet.ShouldProcess("Executable: $setupExe", "Run uninstall")) {
-                    try {
-                        Start-Process -FilePath $setupExe -ArgumentList "/uninstall" -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
-                        $ops.Add([PSCustomObject]@{ Path = "Setup"; Name = $setupExe; Value = "/uninstall"; Status = "Success" })
-                        break
-                    } catch {
-                        $ops.Add([PSCustomObject]@{ Path = "Setup"; Name = $setupExe; Value = "/uninstall"; Status = "Error: $($_.Exception.Message)" })
-                    }
-                }
-            }
-        }
-
-        # 3. Remove Microsoft.OneDriveSync AppX package if present
-        $syncPkgs = @("Microsoft.OneDriveSync", "*OneDrive*")
-        foreach ($pkgName in $syncPkgs) {
-            try {
-                $found = Get-AppxPackage -Name $pkgName -AllUsers -ErrorAction SilentlyContinue
-                foreach ($f in $found) {
-                    if ($PSCmdlet.ShouldProcess("AppX: $($f.Name)", "Remove AppX Package")) {
-                        Remove-AppxPackage -Package $f.PackageFullName -AllUsers -ErrorAction SilentlyContinue
-                        $ops.Add([PSCustomObject]@{ Path = "AppX"; Name = $f.Name; Value = "Removed"; Status = "Success" })
-                    }
-                }
-            } catch {
-                # Ignore AppX query failures
-            }
-        }
-    }
-
-    # 4. Remove Explorer Navigation Pane CLSID Pinning
-    $clsidPaths = @(
-        "HKCR:\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
-        "HKCU:\Software\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
-        "HKLM:\SOFTWARE\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
-        "HKLM:\SOFTWARE\Wow6432Node\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}"
-    )
-    foreach ($cPath in $clsidPaths) {
-        $ops.Add((Set-TweakRegistryValue -Path $cPath -Name "System.IsPinnedToNameSpaceTree" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    }
-
-    # 5. Remove Autostart / Run Keys
-    $runPaths = @(
-        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run",
-        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
-    )
-    foreach ($rPath in $runPaths) {
-        if ($PSCmdlet.ShouldProcess("Registry Key: $rPath", "Remove OneDrive autostart value")) {
-            try {
-                if (Test-Path $rPath) {
-                    $item = Get-ItemProperty -Path $rPath -Name "OneDrive" -ErrorAction SilentlyContinue
-                    if ($item) {
-                        Remove-ItemProperty -Path $rPath -Name "OneDrive" -Force -ErrorAction SilentlyContinue
-                        $ops.Add([PSCustomObject]@{ Path = $rPath; Name = "OneDrive"; Value = "Removed"; Status = "Success" })
-                    }
-                }
-            } catch {
-                $ops.Add([PSCustomObject]@{ Path = $rPath; Name = "OneDrive"; Value = "Error"; Status = "Error: $($_.Exception.Message)" })
-            }
-        }
-    }
-
-    # 6. Prevent OneDrive file synchronization policy
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Name "DisableFileSyncNGSC" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-
-    return $ops.ToArray()
+function Get-StartMenuBackupFolder {
+    return (Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups\StartMenu")
 }
 
 function Backup-StartMenuLayout {
     <#
         .SYNOPSIS
-            Backs up the Windows Start Menu pinned layout files (start.bin and start2.bin) before layout reset.
+            Backs up the Windows Start Menu pinned layout files (start.bin and start2.bin). Throws if a copy is not identical.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([string[]])]
@@ -1156,30 +1054,21 @@ function Backup-StartMenuLayout {
         [string]$BackupDirectory
     )
 
-    if ([string]::IsNullOrWhiteSpace($BackupDirectory)) {
-        $BackupDirectory = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups\StartMenu"
-    }
-
-    $timestamp = (Get-Date).ToString("yyyyMMdd_HHmmss")
+    if ([string]::IsNullOrWhiteSpace($BackupDirectory)) { $BackupDirectory = Get-StartMenuBackupFolder }
+    $timestamp = (Get-Date).ToString("yyyyMMdd_HHmmssfff")
     $backedFiles = [System.Collections.Generic.List[string]]::new()
 
-    $startMenuDirs = @(
-        "$env:LOCALAPPDATA\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState"
-    )
-
-    foreach ($dir in $startMenuDirs) {
-        if (Test-Path $dir) {
-            $bins = Get-ChildItem -Path $dir -Filter "start*.bin" -ErrorAction SilentlyContinue
-            foreach ($bin in $bins) {
-                $dest = Join-Path $BackupDirectory "$($bin.BaseName)_$timestamp$($bin.Extension)"
-                if ($PSCmdlet.ShouldProcess($dest, "Backup Start Menu layout $($bin.Name)")) {
-                    if (-not (Test-Path $BackupDirectory)) {
-                        New-Item -Path $BackupDirectory -ItemType Directory -Force -ErrorAction Stop | Out-Null
-                    }
-                    Copy-Item -Path $bin.FullName -Destination $dest -Force -ErrorAction SilentlyContinue
-                    $backedFiles.Add($dest)
-                }
+    foreach ($bin in @(Get-ChildItem -Path (Get-StartMenuStateFolder) -Filter "start*.bin" -ErrorAction SilentlyContinue)) {
+        $dest = Join-Path $BackupDirectory "$($bin.BaseName)_$timestamp$($bin.Extension)"
+        if ($PSCmdlet.ShouldProcess($dest, "Backup Start Menu layout $($bin.Name)")) {
+            if (-not (Test-Path $BackupDirectory)) {
+                New-Item -Path $BackupDirectory -ItemType Directory -Force -ErrorAction Stop | Out-Null
             }
+            Copy-Item -Path $bin.FullName -Destination $dest -Force -ErrorAction Stop
+            if ((Get-FileHash -Path $dest).Hash -ne (Get-FileHash -Path $bin.FullName).Hash) {
+                throw "The backup of '$($bin.Name)' is not identical to the original."
+            }
+            $backedFiles.Add($dest)
         }
     }
 
@@ -1189,7 +1078,10 @@ function Backup-StartMenuLayout {
 function Restore-StartMenuLayout {
     <#
         .SYNOPSIS
-            Restores the Windows Start Menu pinned layout from a previous backup.
+            Restores the Windows Start Menu pinned layout from a backup.
+        .DESCRIPTION
+            Without BackupFile the first backup is used: later ones were made after the pins had already been reset.
+            The pins of today are backed up before they are replaced.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -1199,21 +1091,18 @@ function Restore-StartMenuLayout {
     )
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
-    $backupDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups\StartMenu"
+    $backupDir = Get-StartMenuBackupFolder
     $filesToRestore = [System.Collections.Generic.List[string]]::new()
 
     if (-not [string]::IsNullOrWhiteSpace($BackupFile)) {
-        if (Test-Path $BackupFile) {
-            $filesToRestore.Add($BackupFile)
-        }
+        if (Test-Path $BackupFile) { $filesToRestore.Add($BackupFile) }
     } elseif (Test-Path $backupDir) {
         foreach ($prefix in @("start", "start2")) {
-            $latest = Get-ChildItem -Path $backupDir -Filter "${prefix}_*.bin" -ErrorAction SilentlyContinue |
-                Sort-Object LastWriteTime -Descending |
+            # The name holds the time, so sorting by name puts the oldest first
+            $first = Get-ChildItem -Path $backupDir -Filter "${prefix}_*.bin" -ErrorAction SilentlyContinue |
+                Sort-Object Name |
                 Select-Object -First 1
-            if ($latest) {
-                $filesToRestore.Add($latest.FullName)
-            }
+            if ($first) { $filesToRestore.Add($first.FullName) }
         }
     }
 
@@ -1223,30 +1112,33 @@ function Restore-StartMenuLayout {
         return $ops.ToArray()
     }
 
-    $targetDir = "$env:LOCALAPPDATA\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState"
-    $restoredAny = $false
-
+    $targetDir = Get-StartMenuStateFolder
+    $currentIsSafe = $false
     foreach ($file in $filesToRestore) {
         $targetFileName = if ([System.IO.Path]::GetFileName($file) -match "^start2_") { "start2.bin" } else { "start.bin" }
         $targetPath = Join-Path $targetDir $targetFileName
+        $status = "Preview"
 
         if ($PSCmdlet.ShouldProcess("Start Menu Layout: $targetPath", "Restore from backup $file")) {
             try {
-                if (-not (Test-Path $targetDir)) {
-                    New-Item -Path $targetDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+                if (-not (Test-Path $targetDir)) { throw "The Start menu folder of this account was not found." }
+                if (-not $currentIsSafe) {
+                    $null = Backup-StartMenuLayout -Confirm:$false
+                    $currentIsSafe = $true
                 }
+                # The running Start menu would write its own layout back
+                Stop-Process -Name "StartMenuExperienceHost" -Force -ErrorAction SilentlyContinue
                 Copy-Item -Path $file -Destination $targetPath -Force -ErrorAction Stop
-                $restoredAny = $true
-                $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $file; Status = "Restored" })
+                if ((Get-FileHash -Path $file).Hash -ne (Get-FileHash -Path $targetPath).Hash) { throw "The restored file is not identical to the backup." }
+                $status = "Restored"
             } catch {
-                $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $file; Status = "Error: $($_.Exception.Message)" })
+                $status = "Error: $($_.Exception.Message)"
             }
-        } else {
-            $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $file; Status = "Preview" })
         }
+        $ops.Add([PSCustomObject]@{ Path = $targetPath; Name = $targetFileName; Value = $file; Status = $status })
     }
 
-    if ($restoredAny) {
+    if (@($ops | Where-Object { $_.Status -eq "Restored" }).Count -gt 0) {
         Stop-Process -Name "StartMenuExperienceHost" -Force -ErrorAction SilentlyContinue
     }
 
@@ -1256,7 +1148,10 @@ function Restore-StartMenuLayout {
 function Clear-StartMenuCloudStubs {
     <#
         .SYNOPSIS
-            Cleans pre-installed cloud advertisement stubs and prevents silent download of promotional apps in the Start Menu.
+            Resets the Start menu pins to the Windows default and prevents silent download of promoted apps.
+        .DESCRIPTION
+            All pins of the signed-in account are reset, not only promoted ones. They are deleted only after an
+            identical backup exists. New accounts have no pins file, so that part is skipped for them.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -1267,17 +1162,14 @@ function Clear-StartMenuCloudStubs {
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
 
-    # 1. Back up Start Menu layout first
-    Backup-StartMenuLayout -WhatIf:$WhatIfPreference | Out-Null
+    # 1. Consumer features and promoted content
+    foreach ($policy in @("DisableWindowsConsumerFeatures", "DisableCloudOptimizedContent")) {
+        $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name $policy -Value 1 -PropertyType "DWord" -Category "Shell" -WhatIf:$WhatIfPreference))
+    }
+    if (-not (Test-EnterpriseEdition)) { Add-ResultNote -Result $ops -Note $script:EnterpriseOnlyNote }
 
-    # 2. Disable Consumer Features & Cloud Content
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name "DisableWindowsConsumerFeatures" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-    $ops.Add((Set-TweakRegistryValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name "DisableCloudOptimizedContent" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-
-    # 3. Disable ContentDeliveryManager silent app installs & suggested content
     $cdmPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
     $cdmKeys = @(
-        "ContentDeliveryAllowed",
         "OemPreInstalledAppsEnabled",
         "PreInstalledAppsEnabled",
         "PreInstalledAppsEverEnabled",
@@ -1291,27 +1183,37 @@ function Clear-StartMenuCloudStubs {
         "SubscribedContent-353698Enabled",
         "SystemPaneSuggestionsEnabled"
     )
-
     foreach ($k in $cdmKeys) {
-        $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name $k -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        $ops.Add((Set-TweakRegistryValue -Path $cdmPath -Name $k -Value 0 -PropertyType "DWord" -Category "Shell" -WhatIf:$WhatIfPreference))
     }
 
-    # 4. Clean pinned stubs if requested
-    if ($CleanLayout) {
-        $localState = "$env:LOCALAPPDATA\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState"
-        if (Test-Path $localState) {
-            $stubs = Get-ChildItem -Path $localState -Filter "start*.bin" -ErrorAction SilentlyContinue
-            foreach ($s in $stubs) {
-                if ($PSCmdlet.ShouldProcess("Layout File: $($s.FullName)", "Reset pinned cloud stub layout")) {
-                    try {
-                        Remove-Item -Path $s.FullName -Force -ErrorAction SilentlyContinue
-                        $ops.Add([PSCustomObject]@{ Path = $s.FullName; Name = $s.Name; Value = "Reset"; Status = "Success" })
-                    } catch {
-                        $ops.Add([PSCustomObject]@{ Path = $s.FullName; Name = $s.Name; Value = "Error"; Status = "Error: $($_.Exception.Message)" })
-                    }
-                }
+    # 2. Pinned layout of the signed-in account
+    if (-not $CleanLayout) { return $ops.ToArray() }
+    if ($env:NH_DEBLOAT_TARGET_SCOPE -eq "DefaultUser") {
+        $ops.Add([PSCustomObject]@{ Path = "StartMenu"; Name = "Pins"; Value = "Reset"; Status = "Skipped (new accounts have no pins to reset)" })
+        return $ops.ToArray()
+    }
+
+    $backups = @()
+    $backupError = ""
+    try { $backups = @(Backup-StartMenuLayout -Confirm:$false -WhatIf:$WhatIfPreference) }
+    catch { $backupError = $_.Exception.Message }
+
+    foreach ($pins in @(Get-ChildItem -Path (Get-StartMenuStateFolder) -Filter "start*.bin" -ErrorAction SilentlyContinue)) {
+        $status = "Preview"
+        if ($PSCmdlet.ShouldProcess("Layout File: $($pins.FullName)", "Reset Start menu pins")) {
+            try {
+                $backup = @($backups | Where-Object { [System.IO.Path]::GetFileName($_) -like "$($pins.BaseName)_*" })[0]
+                if ($backupError -or -not $backup) { throw "No backup of the pins could be made, so they were left alone. $backupError" }
+                Add-ChangeRecord -Kind File -Category "Shell" -Path $pins.FullName -Name $pins.Name -OldValue ([string]$backup) -NewType "None" -Hive User
+                Stop-Process -Name "StartMenuExperienceHost" -Force -ErrorAction SilentlyContinue
+                Remove-Item -Path $pins.FullName -Force -ErrorAction Stop
+                $status = "Success"
+            } catch {
+                $status = "Error: $($_.Exception.Message)"
             }
         }
+        $ops.Add([PSCustomObject]@{ Path = $pins.FullName; Name = $pins.Name; Value = "Reset"; Status = $status; Message = "All Start pins of this account." })
     }
 
     return $ops.ToArray()
@@ -1399,7 +1301,7 @@ function Set-SafeServiceOptimization {
     }
 
     $serviceBackupDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups"
-    if (-not (Test-Path $serviceBackupDir)) {
+    if (-not $WhatIfPreference -and -not (Test-Path $serviceBackupDir)) {
         New-Item -Path $serviceBackupDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
     }
     $timestamp = (Get-Date).ToString("yyyyMMdd_HHmmss")
@@ -1409,6 +1311,7 @@ function Set-SafeServiceOptimization {
         Join-Path $serviceBackupDir "ServiceSnapshot_$timestamp.json"
     }
     $backupData = [System.Collections.Generic.List[PSCustomObject]]::new()
+    $plan = [System.Collections.Generic.List[hashtable]]::new()
 
     foreach ($svcItem in $targetList) {
         $svcName = $svcItem.Name
@@ -1416,32 +1319,23 @@ function Set-SafeServiceOptimization {
 
         $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
         if ($svc) {
-            $wmiSvc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$svcName'" -ErrorAction SilentlyContinue
-            $currentMode = if ($wmiSvc) { $wmiSvc.StartMode } else { "Unknown" }
+            $before = Get-ExactServiceState -ServiceName $svcName
             $backupData.Add([PSCustomObject]@{
                 Name        = $svcName
-                StartupType = $currentMode
+                StartupType = $before.StartType
+                Status      = $before.Status
             })
-
             $targetStartup = if ($DisableServices) { $svcItem.TargetStartup } else { "Automatic" }
-            if ($PSCmdlet.ShouldProcess("Service: $svcName", "Set startup to $targetStartup")) {
-                try {
-                    if ($DisableServices -and $svc.Status -eq "Running") {
-                        Stop-Service -Name $svcName -Force -ErrorAction SilentlyContinue
-                    }
-                    Set-Service -Name $svcName -StartupType $targetStartup -ErrorAction SilentlyContinue
-                    $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $targetStartup; Status = "Success" })
-                } catch {
-                    $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $targetStartup; Status = "Error: $($_.Exception.Message)" })
-                }
-            } else {
-                $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $targetStartup; Status = "Preview" })
-            }
+            $plan.Add(@{ Name = $svcName; StartType = $targetStartup })
         }
     }
 
+    # The old start types are saved before the first service is changed
     if ($backupData.Count -gt 0 -and -not $WhatIfPreference) {
-        $backupData | ConvertTo-Json -Depth 3 | Set-Content -Path $serviceBackupFile -Encoding UTF8 -ErrorAction SilentlyContinue
+        ConvertTo-Json -InputObject $backupData.ToArray() -Depth 3 | Set-Content -Path $serviceBackupFile -Encoding UTF8 -ErrorAction Stop
+    }
+    foreach ($item in $plan) {
+        $ops.Add((Set-RecordedServiceStart -ServiceName $item.Name -StartType $item.StartType -Category "Gaming" -WhatIf:$WhatIfPreference))
     }
 
     return $ops.ToArray()
@@ -1629,7 +1523,7 @@ function Restore-PowerOptions {
 function Restore-ServiceOptimization {
     <#
         .SYNOPSIS
-            Restores background services to their previous startup types from a service snapshot or defaults.
+            Restores background services to the startup types saved in a service snapshot. Without a snapshot nothing is changed.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([PSCustomObject[]])]
@@ -1641,7 +1535,6 @@ function Restore-ServiceOptimization {
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
     $serviceBackupDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups"
 
-    $serviceEntries = @()
     if ([string]::IsNullOrWhiteSpace($SnapshotPath) -and (Test-Path $serviceBackupDir)) {
         $latest = Get-ChildItem -Path $serviceBackupDir -Filter "ServiceSnapshot_*.json" -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending |
@@ -1649,104 +1542,99 @@ function Restore-ServiceOptimization {
         if ($latest) { $SnapshotPath = $latest.FullName }
     }
 
-    if ($SnapshotPath -and (Test-Path $SnapshotPath)) {
-        try {
-            $serviceEntries = Get-Content -Path $SnapshotPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        } catch {
-            Write-Warning "Could not parse service snapshot: $SnapshotPath"
-        }
+    if (-not $SnapshotPath -or -not (Test-Path $SnapshotPath)) {
+        $ops.Add([PSCustomObject]@{ Path = "Service:\"; Name = "StartupType"; Value = ""; Status = "Skipped (no service changes recorded)" })
+        return $ops.ToArray()
     }
 
-    if ($serviceEntries.Count -eq 0) {
-        $serviceEntries = @(
-            [PSCustomObject]@{ Name = "DiagTrack"; StartupType = "Automatic" },
-            [PSCustomObject]@{ Name = "dmwappushservice"; StartupType = "Manual" },
-            [PSCustomObject]@{ Name = "RetailDemo"; StartupType = "Manual" },
-            [PSCustomObject]@{ Name = "MapsBroker"; StartupType = "Automatic" },
-            [PSCustomObject]@{ Name = "WerSvc"; StartupType = "Manual" },
-            [PSCustomObject]@{ Name = "wisvc"; StartupType = "Manual" },
-            [PSCustomObject]@{ Name = "Fax"; StartupType = "Manual" },
-            [PSCustomObject]@{ Name = "PhoneSvc"; StartupType = "Manual" }
-        )
+    try {
+        $entries = Get-Content -Path $SnapshotPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        $ops.Add([PSCustomObject]@{ Path = $SnapshotPath; Name = "StartupType"; Value = ""; Status = "Error: the service snapshot is damaged." })
+        return $ops.ToArray()
     }
 
-    foreach ($entry in $serviceEntries) {
-        $svcName = $entry.Name
-        $targetMode = switch ($entry.StartupType) {
-            "Auto" { "Automatic" }
-            "Automatic" { "Automatic" }
-            "Manual" { "Manual" }
-            "Disabled" { "Disabled" }
-            default { "Manual" }
+    foreach ($entry in $entries) {
+        $status = "Skipped (Not Found)"
+        if (Get-Service -Name $entry.Name -ErrorAction SilentlyContinue) {
+            $apply = $PSCmdlet.ShouldProcess("Service: $($entry.Name)", "Restore startup type to $($entry.StartupType)")
+            $previous = [PSCustomObject]@{ Name = $entry.Name; StartType = $entry.StartupType; Status = $entry.Status }
+            $status = (Restore-ExactServiceState -PreviousState $previous -Confirm:$false -WhatIf:(-not $apply)).Status
+            if ($status -eq "SkippedProtected") { $status = "Skipped (Protected)" }
         }
-
-        if ($PSCmdlet.ShouldProcess("Service: $svcName", "Restore startup type to $targetMode")) {
-            try {
-                $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
-                if ($svc) {
-                    Set-Service -Name $svcName -StartupType $targetMode -ErrorAction SilentlyContinue
-                    $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $targetMode; Status = "Restored" })
-                }
-            } catch {
-                $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $targetMode; Status = "Error: $($_.Exception.Message)" })
-            }
-        } else {
-            $ops.Add([PSCustomObject]@{ Path = "Service:\$svcName"; Name = "StartupType"; Value = $targetMode; Status = "Preview" })
-        }
+        $ops.Add([PSCustomObject]@{ Path = "Service:\$($entry.Name)"; Name = "StartupType"; Value = $entry.StartupType; Status = $status })
     }
 
     return $ops.ToArray()
 }
 
+function Get-DefaultProfileHivePath {
+    # Windows keeps the profile that new accounts are copied from here; it is not always on C:
+    $folder = (Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList" -ErrorAction SilentlyContinue).Default
+    if (-not $folder) { $folder = Join-Path $env:SystemDrive "\Users\Default" }
+    return (Join-Path ([Environment]::ExpandEnvironmentVariables($folder)) "NTUSER.DAT")
+}
+
+function Invoke-RegTool {
+    # The only place that starts reg.exe
+    param([string[]]$Arguments)
+    $output = & "$env:SystemRoot\System32\reg.exe" @Arguments 2>&1
+    return [PSCustomObject]@{ ExitCode = $LASTEXITCODE; Output = (@($output) -join " ").Trim() }
+}
+
+function Test-LoadedHive {
+    param([string]$KeyName)
+    return ([Microsoft.Win32.Registry]::LocalMachine.GetSubKeyNames() -contains $KeyName)
+}
+
 function Mount-DefaultUserHive {
     <#
         .SYNOPSIS
-            Safely mounts the Windows Default User profile hive (C:\Users\Default\NTUSER.DAT)
-            under HKLM\NHDefaultUser for Sysprep image preparation and new account inheritance.
+            Loads the profile that new Windows accounts are copied from under HKLM\NHDefaultUser.
+        .DESCRIPTION
+            Returns true only when the hive is loaded, and then sets NH_DEFAULT_HIVE_MOUNTED to 1 so the registry
+            writer uses it. Always call Dismount-DefaultUserHive in a finally block.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([bool])]
     param(
-        [string]$HivePath = "C:\Users\Default\NTUSER.DAT",
+        [string]$HivePath,
         [string]$KeyName = "NHDefaultUser"
     )
 
-    if (-not (Test-Path -Path $HivePath)) {
-        Write-Warning "Default user profile hive was not found at '$HivePath'."
-        return $false
-    }
+    if (-not $HivePath) { $HivePath = Get-DefaultProfileHivePath }
+    if (-not $PSCmdlet.ShouldProcess("Hive: $HivePath -> HKLM\$KeyName", "Mount Registry Hive")) { return $true }
 
-    if ($PSCmdlet.ShouldProcess("Hive: $HivePath -> HKLM\$KeyName", "Mount Registry Hive")) {
-        try {
-            $regPath = "HKLM:\$KeyName"
-            if (Test-Path -Path $regPath) {
-                Write-Verbose "Registry hive HKLM\$KeyName is already mounted."
-                return $true
-            }
-
-            $output = reg load "HKLM\$KeyName" $HivePath 2>&1
-            if ($LASTEXITCODE -eq 0) {
-                Write-Verbose "Successfully mounted Default User hive under HKLM\$KeyName."
-                return $true
-            }
-            else {
-                Write-Warning "Failed to mount Default User hive: $output"
-                return $false
-            }
+    $mounted = $false
+    try {
+        if (Test-LoadedHive -KeyName $KeyName) {
+            Write-Verbose "Registry hive HKLM\$KeyName is already mounted."
+            $mounted = $true
         }
-        catch {
-            Write-Warning "Exception encountered while mounting Default User hive: $($_.Exception.Message)"
-            return $false
+        elseif (-not (Test-Path -LiteralPath $HivePath)) {
+            Write-Warning "Default user profile hive was not found at '$HivePath'."
+        }
+        else {
+            $load = Invoke-RegTool -Arguments @("load", "HKLM\$KeyName", $HivePath)
+            $mounted = ($load.ExitCode -eq 0)
+            if (-not $mounted) { Write-Warning "Failed to mount Default User hive: $($load.Output)" }
         }
     }
-    return $true
+    catch {
+        Write-Warning "Exception encountered while mounting Default User hive: $($_.Exception.Message)"
+    }
+
+    $env:NH_DEFAULT_HIVE_MOUNTED = if ($mounted) { "1" } else { $null }
+    return $mounted
 }
 
 function Dismount-DefaultUserHive {
     <#
         .SYNOPSIS
-            Safely dismounts the Windows Default User profile hive from HKLM\NHDefaultUser,
-            running explicit garbage collection passes to release open file handles.
+            Unloads HKLM\NHDefaultUser again. Returns true only when it is no longer loaded.
+        .DESCRIPTION
+            Tries several times, because an antivirus or a key that was just closed can still hold the hive for a moment.
+            While it stays loaded, Windows can fail to create new accounts; a restart releases it.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([bool])]
@@ -1754,38 +1642,26 @@ function Dismount-DefaultUserHive {
         [string]$KeyName = "NHDefaultUser"
     )
 
-    if ($PSCmdlet.ShouldProcess("HKLM\$KeyName", "Dismount Registry Hive")) {
-        try {
-            # Force GC and flush handles before unload to prevent error 5 (Access Denied / File In Use)
-            [System.GC]::Collect()
-            [System.GC]::WaitForPendingFinalizers()
-            Start-Sleep -Milliseconds 150
+    if (-not $PSCmdlet.ShouldProcess("HKLM\$KeyName", "Dismount Registry Hive")) { return $true }
 
-            $output = reg unload "HKLM\$KeyName" 2>&1
-            if ($LASTEXITCODE -eq 0) {
-                Write-Verbose "Successfully dismounted Default User hive from HKLM\$($KeyName). Result: $output"
-                return $true
-            }
-            else {
-                # Retry once after another GC collection
-                [System.GC]::Collect()
-                [System.GC]::WaitForPendingFinalizers()
-                Start-Sleep -Milliseconds 300
-                $retryOutput = reg unload "HKLM\$KeyName" 2>&1
-                if ($LASTEXITCODE -eq 0) {
-                    Write-Verbose "Successfully dismounted Default User hive on retry."
-                    return $true
-                }
-                Write-Warning "Failed to dismount Default User hive: $retryOutput"
-                return $false
-            }
+    $lastOutput = ""
+    for ($attempt = 1; $attempt -le 6; $attempt++) {
+        if (-not (Test-LoadedHive -KeyName $KeyName)) {
+            $env:NH_DEFAULT_HIVE_MOUNTED = $null
+            return $true
         }
-        catch {
-            Write-Warning "Exception encountered while dismounting Default User hive: $($_.Exception.Message)"
-            return $false
-        }
+        [System.GC]::Collect()
+        [System.GC]::WaitForPendingFinalizers()
+        $unload = Invoke-RegTool -Arguments @("unload", "HKLM\$KeyName")
+        $lastOutput = $unload.Output
+        if ($unload.ExitCode -ne 0) { Start-Sleep -Milliseconds 500 }
     }
-    return $true
+    if (-not (Test-LoadedHive -KeyName $KeyName)) {
+        $env:NH_DEFAULT_HIVE_MOUNTED = $null
+        return $true
+    }
+    Write-Warning "Failed to dismount Default User hive: $lastOutput"
+    return $false
 }
 
 function Set-EdgeAdsTweak {
@@ -1804,7 +1680,7 @@ function Set-EdgeAdsTweak {
     $val = if ($Disable) { 0 } else { 1 }
     foreach ($edgePath in @("HKLM:\SOFTWARE\Policies\Microsoft\Edge", "HKCU:\Software\Policies\Microsoft\Edge")) {
         foreach ($propName in @("HubsSidebarEnabled", "NewTabPageContentEnabled", "EdgeShoppingAssistantEnabled", "ShowRecommendationsEnabled", "PersonalizationReportingEnabled")) {
-            $ops.Add((Set-TweakRegistryValue -Path $edgePath -Name $propName -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            $ops.Add((Set-TweakRegistryValue -Path $edgePath -Name $propName -Value $val -PropertyType "DWord" -Category "Extras" -WhatIf:$WhatIfPreference))
         }
     }
     return $ops.ToArray()
@@ -1833,4 +1709,4 @@ function Set-BackgroundAppsTweak {
     return $ops.ToArray()
 }
 
-Export-ModuleMember -Function Set-ConsumerFeatureTweak, Set-LockScreenTweak, Set-ClassicContextMenuTweak, Set-MousePrecisionTweak, Set-StickyKeysTweak, Set-FastStartupTweak, Set-StorageSenseTweak, Set-WindowsUpdatePolicyTweak, Set-OptionalFeatureState, Set-GameDVRPlaybackTweak, Set-DeliveryOptimizationTweak, Set-TelemetryServiceTweak, Set-StartMenuRecommendedTweak, Set-EdgeBackgroundTweak, Set-EdgeAdsTweak, Set-BackgroundAppsTweak, Set-TelemetryScheduledTasksTweak, Set-HibernationStorageTweak, Set-MultitaskingTweak, Set-SettingsHomeTweak, Set-BitLockerAutoEncryptTweak, Set-WindowsSpotlightTweak, Set-PowerOptionTweak, Restore-PowerOptions, Set-CopilotAITweak, Set-RecallAITweak, Set-ApplicationAITweak, Get-DebloatSafetyImpact, New-DebloatRestorePoint, Export-RegistrySnapshot, Restore-RegistrySnapshot, Remove-OneDriveDeep, Backup-StartMenuLayout, Restore-StartMenuLayout, Clear-StartMenuCloudStubs, Set-SafeServiceOptimization, Restore-ServiceOptimization, Mount-DefaultUserHive, Dismount-DefaultUserHive
+Export-ModuleMember -Function Set-ConsumerFeatureTweak, Set-LockScreenTweak, Set-ClassicContextMenuTweak, Set-MousePrecisionTweak, Set-StickyKeysTweak, Set-FastStartupTweak, Set-StorageSenseTweak, Set-WindowsUpdatePolicyTweak, Set-OptionalFeatureState, Set-GameDVRPlaybackTweak, Set-DeliveryOptimizationTweak, Set-TelemetryServiceTweak, Set-StartMenuRecommendedTweak, Set-EdgeBackgroundTweak, Set-EdgeAdsTweak, Set-BackgroundAppsTweak, Set-TelemetryScheduledTasksTweak, Set-HibernationStorageTweak, Set-MultitaskingTweak, Set-SettingsHomeTweak, Set-BitLockerAutoEncryptTweak, Set-WindowsSpotlightTweak, Set-PowerOptionTweak, Restore-PowerOptions, Set-CopilotAITweak, Set-RecallAITweak, Set-ApplicationAITweak, Get-DebloatSafetyImpact, New-DebloatRestorePoint, Export-RegistrySnapshot, Restore-RegistrySnapshot, Backup-StartMenuLayout, Restore-StartMenuLayout, Clear-StartMenuCloudStubs, Set-SafeServiceOptimization, Restore-ServiceOptimization, Mount-DefaultUserHive, Dismount-DefaultUserHive

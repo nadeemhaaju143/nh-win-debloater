@@ -1,68 +1,90 @@
 [
     {
-        "AppId":  "Clipchamp.Clipchamp",
-        "DisplayName":  "Clipchamp.Clipchamp",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Microsoft.BingNews",
+        "DisplayName": "Microsoft News",
+        "Description": "News from MSN",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHVFW"
     },
     {
-        "AppId":  "Microsoft.549981C3F5F10",
-        "DisplayName":  "Microsoft.549981C3F5F10",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Microsoft.BingWeather",
+        "DisplayName": "MSN Weather",
+        "Description": "Weather forecast with ads",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3Q2"
     },
     {
-        "AppId":  "Microsoft.BingNews",
-        "DisplayName":  "Microsoft.BingNews",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Microsoft.Getstarted",
+        "DisplayName": "Tips",
+        "Description": "Introduction to Windows features",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRDTBJJ"
     },
     {
-        "AppId":  "Microsoft.BingWeather",
-        "DisplayName":  "Microsoft.BingWeather",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Microsoft.WindowsFeedbackHub",
+        "DisplayName": "Feedback Hub",
+        "Description": "Sends problem reports and ideas to Microsoft",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH4R32N"
     },
     {
-        "AppId":  "Microsoft.Getstarted",
-        "DisplayName":  "Microsoft.Getstarted",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Microsoft.549981C3F5F10",
+        "DisplayName": "Cortana",
+        "Description": "The old voice assistant; Microsoft has ended it",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NFFX4SZZ23L"
     },
     {
-        "AppId":  "Microsoft.MicrosoftSolitaireCollection",
-        "DisplayName":  "Microsoft.MicrosoftSolitaireCollection",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Microsoft.MicrosoftSolitaireCollection",
+        "DisplayName": "Solitaire Collection",
+        "Description": "Card games with ads",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHWD2"
     },
     {
-        "AppId":  "Microsoft.WindowsFeedbackHub",
-        "DisplayName":  "Microsoft.WindowsFeedbackHub",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Clipchamp.Clipchamp",
+        "DisplayName": "Clipchamp",
+        "Description": "Video editor of Microsoft",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9P1J8S7CCWWT"
     },
     {
-        "AppId":  "Disney.37853FC22B2CE",
-        "DisplayName":  "Disney.37853FC22B2CE",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "Disney.37853FC22B2CE",
+        "DisplayName": "Disney+",
+        "Description": "Films and series of Disney",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NXQXXLFST89"
     },
     {
-        "AppId":  "FACEBOOK.FACEBOOK",
-        "DisplayName":  "FACEBOOK.FACEBOOK",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "FACEBOOK.FACEBOOK",
+        "DisplayName": "Facebook",
+        "Description": "Social network",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ2WL"
     },
     {
-        "AppId":  "SpotifyAB.SpotifyMusic",
-        "DisplayName":  "SpotifyAB.SpotifyMusic",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "BytedancePte.Ltd.TikTok",
+        "DisplayName": "TikTok",
+        "Description": "Short videos",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NH2GPH4JZS4"
     },
     {
-        "AppId":  "BytedancePte.Ltd.TikTok",
-        "DisplayName":  "BytedancePte.Ltd.TikTok",
-        "Recommendation":  "Safe",
-        "RemovalMethod":  "Appx"
+        "AppId": "SpotifyAB.SpotifyMusic",
+        "DisplayName": "Spotify",
+        "Description": "Music streaming",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NCBCSZSJRSB"
     }
 ]

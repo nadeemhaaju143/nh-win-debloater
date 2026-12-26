@@ -11,9 +11,16 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSProvideCommentHelp', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseOutputTypeCorrectly', '')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'WhatIf is passed on to Set-RecordedRegistryValue, which calls ShouldProcess')]
 param()
 
+# Import what is missing, so this module works whichever module is loaded first
+if (-not (Test-Path -Path "function:Set-RecordedRegistryValue")) {
+    Import-Module (Join-Path $PSScriptRoot "RegistryProvider.psm1") -Global
+}
+
 function Set-RegistryPropertySafe {
+    # Kept as the name this module uses; Set-RecordedRegistryValue does the work
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory = $true)]
@@ -28,72 +35,29 @@ function Set-RegistryPropertySafe {
         [ValidateSet("DWord", "String", "Binary", "MultiString", "ExpandString", "QWord")]
         [string]$PropertyType = "DWord"
     )
-
-    if ($env:NH_DEBLOAT_TARGET_SCOPE -eq "CurrentUser" -and $Path -like "HKLM:\*") {
-        return [PSCustomObject]@{
-            Path   = $Path
-            Name   = $Name
-            Value  = $Value
-            Status = "Skipped (CurrentUser scope)"
-        }
-    }
-
-    if ($PSCmdlet.ShouldProcess("Registry Key: $Path, Value: $Name=$Value", "Set Registry Property")) {
-        try {
-            if (-not (Test-Path $Path)) {
-                New-Item -Path $Path -Force -ErrorAction Stop | Out-Null
-            }
-            New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $PropertyType -Force -ErrorAction Stop | Out-Null
-            return [PSCustomObject]@{
-                Path   = $Path
-                Name   = $Name
-                Value  = $Value
-                Status = "Success"
-            }
-        }
-        catch {
-            return [PSCustomObject]@{
-                Path   = $Path
-                Name   = $Name
-                Value  = $Value
-                Status = "Error: $($_.Exception.Message)"
-            }
-        }
-    }
-    else {
-        return [PSCustomObject]@{
-            Path   = $Path
-            Name   = $Name
-            Value  = $Value
-            Status = "Preview"
-        }
-    }
+    return Set-RecordedRegistryValue -Path $Path -Name $Name -Value $Value -PropertyType $PropertyType -WhatIf:$WhatIfPreference
 }
 
 function Get-EditionTelemetrySupport {
     <#
         .SYNOPSIS
-            Checks Windows edition support for AllowTelemetry levels (Home clamps 0 -> 1; Pro/Enterprise support 0).
+            Returns the lowest diagnostic data level this Windows edition supports.
+        .DESCRIPTION
+            Microsoft offers 'diagnostic data off' (0) only on Enterprise, Education and Server.
+            Home, Pro and unknown editions cannot go below 'Required' (1).
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param()
 
-    $edition = "Unknown"
-    try {
-        $nt = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue
-        if ($nt -and $nt.EditionID) { $edition = [string]$nt.EditionID }
-    } catch {
-        Write-Verbose "Could not read Windows edition: $($_.Exception.Message)"
-    }
-
-    $isHome = ($edition -match "Core|Home")
-    $minSupported = if ($isHome) { 1 } else { 0 }
+    $edition = (Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue).EditionID
+    $supportsZero = Test-EnterpriseEdition
 
     return [PSCustomObject]@{
-        Edition             = $edition
-        SupportsSecurityZero = (-not $isHome)
-        RecommendedMinLevel = $minSupported
+        Edition              = if ($edition) { [string]$edition } else { "Unknown" }
+        SupportsSecurityZero = $supportsZero
+        RecommendedMinLevel  = if ($supportsZero) { 0 } else { 1 }
+        LevelName            = if ($supportsZero) { "Off" } else { "Required (minimum for this edition)" }
     }
 }
 
@@ -114,7 +78,7 @@ function Get-PrivacySetting {
     $results.Add([PSCustomObject]@{
         Id          = "DisableTelemetry"
         Title       = "Diagnostic Data / Telemetry"
-        Description = "Restrict system diagnostic telemetry to minimum Security/Basic level"
+        Description = "Restrict system diagnostic telemetry to the minimum this Windows edition allows"
         IsEnabled   = ($telemetryVal -eq 0 -or $telemetryVal -eq 1)
         Category    = "Privacy"
     })
@@ -198,9 +162,16 @@ function Set-PrivacySetting {
     # 1. Telemetry / Diagnostics (edition-aware level + post-write verification)
     if ($SettingId -eq "DisableTelemetry" -or $SettingId -eq "All") {
         $edInfo = Get-EditionTelemetrySupport
-        $val = if ($Enable) { $edInfo.RecommendedMinLevel } else { 3 }
-        $ops.Add((Set-RegistryPropertySafe -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Name "AllowTelemetry" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-        $ops.Add((Set-RegistryPropertySafe -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection" -Name "AllowTelemetry" -Value $val -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+        foreach ($path in @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection")) {
+            # Turning the setting off removes the policy; it must not force full diagnostic data
+            $row = if ($Enable) {
+                Set-RegistryPropertySafe -Path $path -Name "AllowTelemetry" -Value $edInfo.RecommendedMinLevel -PropertyType "DWord" -WhatIf:$WhatIfPreference
+            } else {
+                Remove-RecordedRegistryValue -Path $path -Name "AllowTelemetry" -WhatIf:$WhatIfPreference
+            }
+            if ($Enable) { $row | Add-Member -MemberType NoteProperty -Name Message -Value "Diagnostic data: $($edInfo.LevelName)." -Force }
+            $ops.Add($row)
+        }
     }
 
     # 2. Tailored Experiences & Ads

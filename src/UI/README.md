@@ -1,2 +1,5 @@
-# NH Win Debloater - UI Components Directory
-# Stores XAML layout definitions (MainWindow.xaml, Styles.xaml) and reactive controller scripts.
+# UI
+
+- `MainWindow.xaml`: layout, colors and styles of the window.
+- `AppController.ps1`: `Show-DebloaterWindow`, which loads the layout and handles all buttons.
+- `Translations.json`: texts for the interface languages.

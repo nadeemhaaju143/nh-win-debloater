@@ -1,3488 +1,2485 @@
 <#
     .SYNOPSIS
-        NH Win Debloater - UI Controller Engine
+        NH Win Debloater - window logic
     .DESCRIPTION
-        Orchestrates the WPF/XAML Guided Setup Assistant, manages stage transitions with
-        fluid animations, populates application catalogs with dark Material multi-select
-        category filters, executes dry-run previews, and triggers atomic debloat pipelines
-        with dedicated AI integration, privacy, gaming, and system tweak controls.
-    .MODULEVERSION
-        1.3.1
+        Fills and drives MainWindow.xaml. Texts are in Translations.json, colours in the XAML, and all changes to
+        Windows are made by the modules in src\Core. The settings table (Get-SettingTable) and the app catalog
+        (Get-AppCatalog) are the only sources for the lists, the review page, the run and the result page.
 #>
 
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSProvideCommentHelp', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseOutputTypeCorrectly', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidAssignmentToAutomaticVariable', '')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingEmptyCatchBlock', '')]
 param()
+
+$script:Ui = @{}
+$script:State = @{}
+$script:Text = @{}
+$script:Settings = @()
+
+# Publisher names of PC makers: HP, Acer, ASUS, Samsung, MSI, Lenovo, LG and Dell
+$script:MakerPattern = '^(AD2F1837|AcerInc|B9ECED6F|SAMSUNG|9426MICRO|E0469640|E046963F|Lenovo|LGElectronics|DellInc)'
+
+# Advertising, registration and extras of PC makers: ticked by default. Tools for battery, keys, drivers and support are not
+$script:MakerExtraPattern = '^(AD2F1837\.HP(AIExperienceCenter|ConnectedMusic|ConnectedPhoto\w*|EasyClean|FileViewer|JumpStarts|QuickDrop|Registration|SystemInformation|Welcome|WorkWell)|AcerIncorporated\.Acer(Registration|Collection\w*)|B9ECED6F\.Glidex|DellInc\.(PartnerPromo|DellCustomerConnect|DellMobileConnect)|SAMSUNGELECTRONICSCO\.?LTD\.(SamsungWelcome|Bixby|PENUP))$'
+
+# Apps that many people install themselves: listed only when Windows also gives them to new accounts, so they came with the PC
+$script:EverydayPattern = 'WhatsApp|Spotify|Netflix|PrimeVideo|Amazon\.com|^Disney\.|HULU|^FACEBOOK\.|TikTok|LinkedIn|Pandora|Flipboard|Duolingo|AdobePhotoshop|SketchBook|PicsArt|WinZip'
+
+# Drop-downs: only one option of each can be chosen
+$script:Choices = [ordered]@{
+    AppsView    = @("AppsByCategory", "AppsGrid", "AppsList")
+    SearchStyle = @("SearchHidden", "SearchIcon", "SearchIconLabel", "SearchBox")
+    Combine     = @("CombineAlways", "CombineFull", "CombineNever")
+    Screens     = @("ScreensAll", "ScreensMainAndOwn", "ScreensOwn")
+    OpenAt      = @("OpenHome", "LaunchToThisPC", "OpenDownloads")
+    Letters     = @("LettersFirst", "LettersLast", "LettersHidden")
+    AltTab      = @("AltTabNone", "AltTabThree", "AltTabFive")
+    NumLock     = @("NumLockOn", "NumLockOff")
+}
+
+# Cards of the settings page, in order. A name with * is a drop-down.
+$script:Cards = [ordered]@{
+    Privacy  = @("Telemetry", "ActivityHistory", "AdvertisingId", "TailoredExp", "TypingData", "OnlineSpeech", "WebsiteLanguage", "RecentFiles", "FindMyDevice", "Location", "ScheduledTasks")
+    Taskbar  = @("*SearchStyle", "AlignLeft", "HideWidgets", "HideChat", "HideTaskView", "EnableEndTask", "LastActiveClick", "ClockSeconds", "*Combine", "*Screens")
+    Explorer = @("*OpenAt", "ShowExt", "ShowHidden", "ClassicContextMenu", "HideOneDriveNav", "HideHomeNav", "HideGalleryNav", "Hide3DObjects", "DuplicateDrives", "CompactExplorer", "FullPathTitle", "*Letters", "MenuShare", "MenuGiveAccess", "MenuLibrary")
+    Tips     = @("ConsumerFeatures", "LockScreenAds", "SettingsHome", "FeedbackPrompts", "FinishSetup", "ExplorerAds", "DisableSpotlight")
+    Start    = @("BingSearch", "SearchHighlights", "StartRecommended", "StartMorePins", "StartPhone", "*AppsView", "ClearStartPins")
+    System   = @("BackgroundApps", "Notifications", "StorageSense", "FastStartup", "StartupDelay", "LockScreen", "StandbyNetwork", "BitLocker")
+    AI       = @("CopilotPolicy", "*CopilotAppx", "RecallAI", "PaintAI", "NotepadAI")
+    Update   = @("DeliveryOpt", "AutoRestart", "EarlyUpdates", "DriverUpdates", "DeviceApps")
+    Browsers = @("EdgeBackground", "EdgeAds", "EdgeAI", "ChromeAI", "ChromeBackground", "BraveExtras")
+    Windows  = @("Snapping", "Multitasking", "SnapFlyout", "*AltTab")
+    Input    = @("MousePrecision", "StickyKeys", "*NumLock")
+    Look     = @("DarkMode", "Transparency", "Animations")
+    Games    = @("GameDVR")
+}
+
+#region Texts, colours, small helpers
+
+function Get-UiText {
+    <#
+        .SYNOPSIS
+            Returns a text in the chosen language, with English for what is not translated.
+    #>
+    param([string]$Key, [object[]]$Value)
+    $text = [string]$script:Text[$Key]
+    if ($null -ne $Value -and $Value.Count -gt 0) { return ($text -f $Value) }
+    return $text
+}
+
+function Get-TranslationTable {
+    <#
+        .SYNOPSIS
+            Reads all texts of one language. 'auto' follows the Windows display language.
+    #>
+    param([string]$Path, [string]$Language)
+
+    $all = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $names = @($all.PSObject.Properties.Name)
+    if ($Language -eq "auto") {
+        $short = (Get-UICulture).TwoLetterISOLanguageName
+        $Language = @($names | Where-Object { $_ -like "$short-*" })[0]
+    }
+
+    $table = @{}
+    foreach ($property in $all."en-US".PSObject.Properties) { $table[$property.Name] = [string]$property.Value }
+    if ($Language -and $names -contains $Language) {
+        foreach ($property in $all.$Language.PSObject.Properties) {
+            if ($property.Value) { $table[$property.Name] = [string]$property.Value }
+        }
+    }
+    return $table
+}
+
+function Sync-Language {
+    <#
+        .SYNOPSIS
+            Loads the chosen language and refreshes every text in the window.
+    #>
+    param([string]$Language = "auto")
+
+    $script:Text = Get-TranslationTable -Path $script:State.TranslationsPath -Language $Language
+    $strings = [System.Windows.ResourceDictionary]::new()
+    foreach ($key in $script:Text.Keys) { $strings["S.$key"] = $script:Text[$key] }
+    $merged = $script:Ui.Window.Resources.MergedDictionaries
+    if ($merged.Count -gt 1) { $merged[1] = $strings } else { $merged.Add($strings) }
+
+    foreach ($setting in $script:Settings) {
+        Sync-SettingBox -Setting $setting
+    }
+    Sync-SettingCard
+    foreach ($app in @($script:State.Apps)) { if ($app.Box) { Sync-AppBox -App $app } }
+    Sync-ScopeAccess
+    Sync-Selection
+    Show-Stage -Stage $script:State.Stage
+}
+
+function Sync-Theme {
+    <#
+        .SYNOPSIS
+            Shows the window in dark or light colours. 'auto' follows the Windows app setting.
+    #>
+    param([ValidateSet("auto", "dark", "light")][string]$Theme = "auto")
+
+    if ($Theme -eq "auto") {
+        $personalize = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" -ErrorAction SilentlyContinue
+        $Theme = if ($personalize -and $personalize.AppsUseLightTheme -eq 1) { "light" } else { "dark" }
+    }
+    $resources = $script:Ui.Window.Resources
+    $resources.MergedDictionaries[0] = if ($Theme -eq "light") { $resources["LightTheme"] } else { $script:State.DarkTheme }
+}
+
+function Sync-Animation {
+    <#
+        .SYNOPSIS
+            Uses short fades only when Windows animations and the option in the window are both on.
+    #>
+    $script:State.Animate = ([System.Windows.SystemParameters]::ClientAreaAnimation -and [bool]$script:Ui.ChkPrefAnimations.IsChecked)
+    $script:Ui.Window.Resources["MenuAnimation"] = if ($script:State.Animate) {
+        [System.Windows.Controls.Primitives.PopupAnimation]::Fade
+    } else {
+        [System.Windows.Controls.Primitives.PopupAnimation]::None
+    }
+}
+
+function ConvertTo-ListRow {
+    <#
+        .SYNOPSIS
+            Creates the data of one list row, as the RowTemplate in the XAML shows it.
+    #>
+    param([string]$Label = "", [string]$Tone = "Blue", [string]$Title, [string]$Detail = "", [string]$Loss = "", [string]$Note = "")
+    return [PSCustomObject]@{ Label = $Label; Tone = $Tone; Title = $Title; Detail = $Detail; Loss = $Loss; Note = $Note }
+}
+
+function Write-AccessibleName {
+    <#
+        .SYNOPSIS
+            Gives a row the name that a screen reader reads.
+    #>
+    param([System.Windows.DependencyObject]$Element, [PSCustomObject]$Row)
+    $name = @($Row.Title, $Row.Label, $Row.Detail, $Row.Loss, $Row.Note | Where-Object { $_ }) -join ". "
+    [System.Windows.Automation.AutomationProperties]::SetName($Element, $name)
+}
+
+function Add-ListRow {
+    <#
+        .SYNOPSIS
+            Adds one row, or a heading, to a list in the window.
+    #>
+    param([System.Windows.Controls.ItemsControl]$List, [PSCustomObject]$Row, [string]$Heading)
+
+    if ($Heading) {
+        $block = [System.Windows.Controls.TextBlock]::new()
+        $block.Style = $script:Ui.Window.Resources["H2"]
+        $block.Text = $Heading
+        $block.Margin = [System.Windows.Thickness]::new(0, $(if ($List.Items.Count -gt 0) { 16 } else { 4 }), 0, 6)
+        [System.Windows.Automation.AutomationProperties]::SetName($block, $Heading)
+        $null = $List.Items.Add($block)
+        return
+    }
+    $presenter = [System.Windows.Controls.ContentPresenter]::new()
+    $presenter.ContentTemplate = $script:Ui.Window.Resources["RowTemplate"]
+    $presenter.Content = $Row
+    $presenter.Margin = [System.Windows.Thickness]::new(0, 5, 0, 5)
+    $null = $List.Items.Add($presenter)
+}
+
+function Invoke-UiRefresh {
+    <#
+        .SYNOPSIS
+            Lets the window draw and take clicks while work is going on.
+    #>
+    $script:Ui.Window.Dispatcher.Invoke([Action] { }, [System.Windows.Threading.DispatcherPriority]::Background)
+}
+
+function Show-Busy {
+    <#
+        .SYNOPSIS
+            Shows a short text while the window is busy; without a text the box is hidden again.
+    #>
+    param([string]$Message)
+    $script:Ui.TxtBusy.Text = $Message
+    $script:Ui.BusyBox.Visibility = if ($Message) { "Visible" } else { "Collapsed" }
+    $script:Ui.Window.Cursor = if ($Message) { [System.Windows.Input.Cursors]::Wait } else { $null }
+    # Clicks made during the wait arrive in this refresh and are ignored, because IsBusy is still set
+    if ($Message) { $script:State.IsBusy = $true }
+    Invoke-UiRefresh
+    if (-not $Message) { $script:State.IsBusy = $false }
+}
+
+function Open-Target {
+    <#
+        .SYNOPSIS
+            Opens a web page, folder or Windows page for the user.
+    #>
+    param([string]$Target)
+    try { Start-Process -FilePath $Target -ErrorAction Stop }
+    catch { Show-Message -Title (Get-UiText "ErrTitle") -Message (Get-UiText "ErrOpen" $Target, $_.Exception.Message) }
+}
+
+function Test-IsElevated {
+    <#
+        .SYNOPSIS
+            True when the program runs with administrator rights.
+    #>
+    $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+#endregion
+
+#region Questions and dialogs
+
+function Show-Modal {
+    <#
+        .SYNOPSIS
+            Opens a dialog inside the window and keeps the keyboard in it.
+    #>
+    param([string]$Name, [string]$Focus)
+    foreach ($popup in @("PopupSupport", "PopupQuickActions", "PopupAppCategories", "PopupSelectiveRestore")) { $script:Ui[$popup].IsOpen = $false }
+    $script:Ui.BtnNext.IsDefault = $false
+    $script:Ui[$Name].Visibility = "Visible"
+    if ($Focus) { $null = $script:Ui[$Focus].Focus() }
+}
+
+function Hide-Modal {
+    <#
+        .SYNOPSIS
+            Closes a dialog inside the window.
+    #>
+    param([string]$Name)
+    $script:Ui[$Name].Visibility = "Collapsed"
+    $script:Ui.BtnNext.IsDefault = $true
+}
+
+function Show-Question {
+    <#
+        .SYNOPSIS
+            Asks in a dialog inside the window and returns true for yes. Esc and closing the window mean no.
+    #>
+    param([string]$Title, [string]$Message, [string]$Warning, [string]$Yes, [string]$No)
+
+    $script:Ui.TxtConfirmTitle.Text = $Title
+    $script:Ui.TxtConfirmText.Text = $Message
+    $script:Ui.TxtConfirmWarning.Text = $Warning
+    $script:Ui.BoxConfirmWarning.Visibility = if ($Warning) { "Visible" } else { "Collapsed" }
+    $script:Ui.BtnConfirmYes.Content = $Yes
+    $script:Ui.BtnConfirmNo.Content = $No
+    $script:Ui.BtnConfirmNo.Visibility = if ($No) { "Visible" } else { "Collapsed" }
+
+    $script:State.Answer = $false
+    $script:State.QuestionFrame = [System.Windows.Threading.DispatcherFrame]::new()
+    # The safe answer has the keyboard focus
+    Show-Modal -Name "ModalConfirm" -Focus $(if ($No) { "BtnConfirmNo" } else { "BtnConfirmYes" })
+    try { [System.Windows.Threading.Dispatcher]::PushFrame($script:State.QuestionFrame) }
+    finally {
+        $script:State.QuestionFrame = $null
+        Hide-Modal -Name "ModalConfirm"
+    }
+    return $script:State.Answer
+}
+
+function Close-Question {
+    <#
+        .SYNOPSIS
+            Ends the open question with the given answer.
+    #>
+    param([bool]$Answer)
+    $script:State.Answer = $Answer
+    if ($script:State.QuestionFrame) { $script:State.QuestionFrame.Continue = $false }
+}
+
+function Show-Message {
+    <#
+        .SYNOPSIS
+            Shows a message with one button.
+    #>
+    param([string]$Title, [string]$Message, [string]$Warning)
+    $null = Show-Question -Title $Title -Message $Message -Warning $Warning -Yes (Get-UiText "OkBtn")
+}
+
+#endregion
+
+#region What can be changed
+
+function Get-SettingTable {
+    <#
+        .SYNOPSIS
+            Lists every setting: which checkbox it has, what Recommended and Custom select, whom it touches, what it runs.
+        .DESCRIPTION
+            Where: Machine = the whole PC, User = one account, Both = parts of both.
+            Risk: Safe, Optional or Check (read the note first).
+            Key is also the name in saved profiles; OldKey is accepted from older profiles.
+    #>
+    $shell = { param($Preview, $Id) Set-ShellSetting -SettingId $Id -Confirm:$false -WhatIf:$Preview }
+    $privacy = { param($Preview, $Id) Set-PrivacySetting -SettingId $Id -Enable $true -Confirm:$false -WhatIf:$Preview }
+    $catalog = { param($Preview, $Id) Set-CatalogSetting -SettingId $Id -Confirm:$false -WhatIf:$Preview }
+
+    $table = @(
+        @{ Key = "Telemetry"; Group = "Privacy"; Recommended = $true; Custom = $true; Where = "Machine"; Risk = "Safe"; Id = "DisableTelemetry"; Run = $privacy }
+        @{ Key = "BingSearch"; Group = "Privacy"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Id = "DisableBingSearch"; Run = $privacy }
+        @{ Key = "AdvertisingId"; Group = "Privacy"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Id = "DisableAdvertisingId"; Run = $privacy }
+        @{ Key = "ActivityHistory"; Group = "Privacy"; Recommended = $true; Custom = $true; Where = "Machine"; Risk = "Safe"; Id = "DisableActivityHistory"; Run = $privacy }
+        @{ Key = "TailoredExp"; Group = "Privacy"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Id = "DisableTailoredExperiences"; Run = $privacy }
+
+        @{ Key = "ShowExt"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Id = "ShowFileExtensions"; Run = $shell }
+        @{ Key = "ShowHidden"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Id = "ShowHiddenFiles"; Run = $shell }
+        @{ Key = "LaunchToThisPC"; OldKey = "ExplorerThisPC"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Id = "ExplorerToThisPC"; Run = $shell }
+        @{ Key = "ClassicContextMenu"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "User"; Classes = $true; Risk = "Safe"; Run = { param($Preview) Set-ClassicContextMenuTweak -EnableClassic $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "HideWidgets"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Id = "HideWidgets"; Run = $shell }
+        @{ Key = "HideChat"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Id = "HideChat"; Run = $shell }
+        @{ Key = "EnableEndTask"; Box = "ChkEndTask"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Id = "EnableEndTask"; Run = $shell }
+        @{ Key = "AlignLeft"; Group = "Shell"; Recommended = $true; Custom = $false; Where = "User"; Risk = "Optional"; Id = "TaskbarAlignLeft"; Run = $shell }
+        @{ Key = "HideOneDriveNav"; Group = "Shell"; Recommended = $true; Custom = $false; Where = "User"; Classes = $true; Risk = "Optional"; Id = "HideOneDriveNav"; Run = $shell }
+        @{ Key = "HideGalleryNav"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Classes = $true; Risk = "Optional"; Id = "HideGalleryNav"; Run = $shell }
+        @{ Key = "ClearStartPins"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "Both"; Risk = "Check"; Run = { param($Preview) Clear-StartMenuCloudStubs -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "Hide3DObjects"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Id = "Hide3DObjects"; Run = $shell }
+        @{ Key = "SearchHighlights"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Id = "HideSearchHighlights"; Run = $shell }
+        @{ Key = "StartRecommended"; Group = "Shell"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Run = { param($Preview) Set-StartMenuRecommendedTweak -HideRecommended $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "CompactExplorer"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Id = "ShowCompactExplorer"; Run = $shell }
+        @{ Key = "Multitasking"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = { param($Preview) Set-MultitaskingTweak -DisableSnapSuggestions $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "SnapFlyout"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Id = "DisableSnapFlyout"; Run = $shell }
+
+        @{ Key = "GameDVR"; Group = "Gaming"; Recommended = $false; Custom = $false; Where = "Both"; Risk = "Optional"; Run = { param($Preview) Set-GameDVRPlaybackTweak -DisableGameDVR $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "DeliveryOpt"; Group = "Gaming"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Run = { param($Preview) Set-DeliveryOptimizationTweak -DisableP2P $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "EdgeBackground"; Group = "Gaming"; Recommended = $true; Custom = $true; Where = "Machine"; Risk = "Safe"; Run = { param($Preview) Set-EdgeBackgroundTweak -DisableEdgeBackground $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "ScheduledTasks"; Group = "Gaming"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = { param($Preview) Set-TelemetryScheduledTasksTweak -DisableTasks $true -Confirm:$false -WhatIf:$Preview } }
+
+        @{ Key = "ConsumerFeatures"; Group = "Extras"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Run = { param($Preview) Set-ConsumerFeatureTweak -Disable $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "LockScreenAds"; Group = "Extras"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Run = { param($Preview) Set-LockScreenTweak -Disable $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "MousePrecision"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = { param($Preview) Set-MousePrecisionTweak -DisableAcceleration $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "StickyKeys"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = { param($Preview) Set-StickyKeysTweak -DisableShortcut $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "StorageSense"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Check"; Run = { param($Preview) Set-StorageSenseTweak -DisableStorageSense $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "SettingsHome"; Group = "Extras"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Run = { param($Preview) Set-SettingsHomeTweak -DisableHomeRecommendations $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "DisableSpotlight"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = { param($Preview) Set-WindowsSpotlightTweak -Disable $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "EdgeAds"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Both"; Risk = "Optional"; Run = { param($Preview) Set-EdgeAdsTweak -Disable $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "BackgroundApps"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Both"; Risk = "Check"; Run = { param($Preview) Set-BackgroundAppsTweak -Disable $true -Confirm:$false -WhatIf:$Preview } }
+
+        @{ Key = "CopilotPolicy"; Group = "AI"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Run = { param($Preview) Set-CopilotAITweak -DisableCopilot $true -RemoveAppxPackage $false -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "RecallAI"; Group = "AI"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Check"; Run = { param($Preview) Set-RecallAITweak -DisableRecall $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "EdgeAI"; Group = "AI"; Recommended = $true; Custom = $true; Where = "Machine"; Risk = "Safe"; Run = { param($Preview) Set-ApplicationAITweak -DisableEdgeAI $true -DisablePaintAI $false -DisableNotepadAI $false -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "PaintAI"; Group = "AI"; Recommended = $true; Custom = $true; Where = "Machine"; Risk = "Optional"; Run = { param($Preview) Set-ApplicationAITweak -DisableEdgeAI $false -DisablePaintAI $true -DisableNotepadAI $false -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "NotepadAI"; Group = "AI"; Recommended = $true; Custom = $true; Where = "Machine"; Risk = "Optional"; Run = { param($Preview) Set-ApplicationAITweak -DisableEdgeAI $false -DisablePaintAI $false -DisableNotepadAI $true -Confirm:$false -WhatIf:$Preview } }
+
+        @{ Key = "FastStartup"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = { param($Preview) Set-FastStartupTweak -DisableFastStartup $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "BitLocker"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Check"; Run = { param($Preview) Set-BitLockerAutoEncryptTweak -Prevent $true -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "AutoRestart"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = { param($Preview) Set-WindowsUpdatePolicyTweak -PreventAutoReboot $true -ExcludeDrivers $false -Confirm:$false -WhatIf:$Preview } }
+        @{ Key = "DriverUpdates"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Check"; Run = { param($Preview) Set-WindowsUpdatePolicyTweak -PreventAutoReboot $false -ExcludeDrivers $true -Confirm:$false -WhatIf:$Preview } }
+
+        @{ Key = "TypingData"; Group = "Privacy"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "OnlineSpeech"; Group = "Privacy"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "WebsiteLanguage"; Group = "Privacy"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "RecentFiles"; Group = "Privacy"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "Location"; Group = "Privacy"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Check"; Run = $catalog }
+        @{ Key = "FindMyDevice"; Group = "Privacy"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "FeedbackPrompts"; Group = "Extras"; Recommended = $true; Custom = $true; Where = "Both"; Risk = "Safe"; Run = $catalog }
+        @{ Key = "FinishSetup"; Group = "Extras"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Run = $catalog }
+        @{ Key = "ExplorerAds"; Group = "Extras"; Recommended = $true; Custom = $true; Where = "User"; Risk = "Safe"; Run = $catalog }
+        @{ Key = "StartMorePins"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "StartPhone"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "AppsByCategory"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "AppsGrid"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "AppsList"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "SearchHidden"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "SearchIcon"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "SearchIconLabel"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "SearchBox"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "HideTaskView"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "LastActiveClick"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "ClockSeconds"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "CombineAlways"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "CombineFull"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "CombineNever"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "ScreensAll"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "ScreensMainAndOwn"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "ScreensOwn"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "OpenHome"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "OpenDownloads"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "HideHomeNav"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Classes = $true; Run = $catalog }
+        @{ Key = "LettersFirst"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "LettersLast"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "LettersHidden"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "FullPathTitle"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "MenuShare"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "MenuGiveAccess"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "MenuLibrary"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "DuplicateDrives"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "DarkMode"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "Transparency"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "Animations"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "Snapping"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "AltTabNone"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "AltTabThree"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "AltTabFive"; Group = "Shell"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "Notifications"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Check"; Run = $catalog }
+        @{ Key = "StartupDelay"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "LockScreen"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "StandbyNetwork"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "NumLockOn"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "NumLockOff"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "User"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "EarlyUpdates"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "DeviceApps"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "ChromeAI"; Group = "AI"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "ChromeBackground"; Group = "Gaming"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+        @{ Key = "BraveExtras"; Group = "Extras"; Recommended = $false; Custom = $false; Where = "Machine"; Risk = "Optional"; Run = $catalog }
+    )
+
+    $choiceOf = @{}
+    foreach ($choice in $script:Choices.Keys) { foreach ($key in $script:Choices[$choice]) { $choiceOf[$key] = $choice } }
+    $builds = @{}
+    foreach ($entry in Get-CatalogSetting) { $builds[$entry.Id] = $entry.MinBuild }
+    foreach ($entry in $table) {
+        if (-not $entry.Id) { $entry.Id = $entry.Key }
+        $entry.Choice = [string]$choiceOf[$entry.Key]
+        $entry.MinBuild = [int]$builds[$entry.Key]
+        $entry.Applied = $false
+        # Options of a drop-down have a checkbox too, which is not shown: every part of the program reads the same ticks
+        $entry.Box = [System.Windows.Controls.CheckBox]::new()
+        $entry.Box.Name = "Chk$($entry.Key)"
+        $entry.Box.Tag = $entry.Key
+        $script:Ui[$entry.Box.Name] = $entry.Box
+        [PSCustomObject]$entry
+    }
+}
+
+function Get-SettingTitle {
+    <#
+        .SYNOPSIS
+            Returns the name of a setting; for an option of a drop-down with the name of the drop-down before it.
+    #>
+    param([PSCustomObject]$Setting)
+    $title = Get-UiText "Set$($Setting.Key)"
+    if ($Setting.Choice) { return "$(Get-UiText "Pick$($Setting.Choice)"): $title" }
+    return $title
+}
+
+function Get-RiskLabel {
+    <#
+        .SYNOPSIS
+            Returns the label text and colour of a risk level.
+    #>
+    param([string]$Risk)
+    switch ($Risk) {
+        "Safe"     { return @((Get-UiText "TierSafe"), "Green") }
+        "Optional" { return @((Get-UiText "TierOptional"), "Amber") }
+        "Unsafe"   { return @((Get-UiText "TierRisk"), "Red") }
+        "Check"    { return @((Get-UiText "TierCheck"), "Red") }
+        default    { return @((Get-UiText "TierOther"), "Blue") }
+    }
+}
+
+function ConvertTo-SettingRow {
+    <#
+        .SYNOPSIS
+            Describes a setting in the chosen language, with its limit in the chosen scope.
+    #>
+    param([PSCustomObject]$Setting)
+    $label, $tone = Get-RiskLabel -Risk $Setting.Risk
+    $limit = Get-SettingLimit -Setting $Setting
+    $loss = if ($limit) { Get-UiText $limit } else { "" }
+    return ConvertTo-ListRow -Label $label -Tone $tone -Title (Get-SettingTitle -Setting $Setting) -Detail (Get-UiText "Note$($Setting.Key)") -Loss $loss -Note (Get-UiText "Where$($Setting.Where)")
+}
+
+function Get-SettingLimit {
+    <#
+        .SYNOPSIS
+            Returns the text key of what a setting cannot do in the chosen scope. Keys that start with Skip mean it is not run.
+    #>
+    param([PSCustomObject]$Setting)
+    if ($Setting.MinBuild -gt $script:State.Build) { return "SkipNeedsBuild" }
+    switch (Get-SelectedScope) {
+        "CurrentUser" {
+            if ($Setting.Where -eq "Machine") { return "SkipNeedsAll" }
+            if ($Setting.Where -eq "Both") { return "LimitPart" }
+        }
+        "DefaultUser" { if ($Setting.Classes) { return "SkipNotForNew" } }
+        "AllUsers" {
+            if ($script:State.OtherAccount -and $Setting.Classes) { return "SkipOtherAccount" }
+            if ($script:State.OtherAccount -and $Setting.Where -ne "Machine") { return "LimitNewOnly" }
+            if ($Setting.Classes) { return "LimitThisAccount" }
+        }
+    }
+    return ""
+}
+
+function Get-SelectedScope {
+    <#
+        .SYNOPSIS
+            Returns the scope that is chosen on the first page.
+    #>
+    if ($script:Ui.RadioScopeCurrentUser.IsChecked) { return "CurrentUser" }
+    if ($script:Ui.RadioScopeDefaultUser.IsChecked) { return "DefaultUser" }
+    return "AllUsers"
+}
+
+function Test-CustomMode {
+    <#
+        .SYNOPSIS
+            True when the user chose Custom instead of Recommended.
+    #>
+    return [bool]$script:Ui.BtnCustomTuning.IsChecked
+}
+
+function Get-SelectedSetting {
+    <#
+        .SYNOPSIS
+            Lists the settings that the run will process.
+    #>
+    $custom = Test-CustomMode
+    return @($script:Settings | Where-Object { if ($custom) { [bool]$_.Box.IsChecked } else { $_.Recommended } })
+}
+
+#endregion
+
+#region Apps
+
+function Get-AppLossKey {
+    <#
+        .SYNOPSIS
+            Returns the text key that says what the user loses with an app, or an empty text.
+    #>
+    param([string]$AppId, [string]$Risk)
+    $rules = [ordered]@{
+        'OneDrive'                                    = "LossOneDrive"
+        'Copilot'                                     = "LossCopilot"
+        'WhatsApp'                                    = "LossChat"
+        'Teams|SkypeApp|Messaging'                    = "LossMeetings"
+        'OutlookForWindows|windowscommunicationsapps' = "LossMail"
+        'YourPhone|CrossDevice'                       = "LossPhone"
+        'QuickAssist'                                 = "LossQuickAssist"
+        'GetHelp'                                     = "LossGetHelp"
+        'Todos|OneNote|Journal|SamsungNotes|Whiteboard' = "LossNotes"
+        'MicrosoftFamily'                             = "LossFamily"
+        'WebExperience|WidgetsPlatform'               = "LossWidgets"
+        'RemoteDesktop|Windows365'                    = "LossRemote"
+        'Xbox|GamingApp'                              = "LossXbox"
+        'Solitaire|king\.com|Asphalt|CookingFever|FarmVille|HiddenCity|MarchofEmpires|RoyalRevolt|MagicKingdoms|CaesarsSlots' = "LossGame"
+        'Instagram|LinkedIn|Facebook\.Facebook|TikTok|Netflix|Spotify|PrimeVideo|Disney\.|Hulu|Pandora|Duolingo|Amazon' = "LossSignIn"
+        'McAfee'                                      = "LossSecurity"
+        $script:MakerPattern                          = "LossVendor"
+    }
+    if ($AppId -match $script:MakerExtraPattern) { return "" }
+    foreach ($pattern in $rules.Keys) { if ($AppId -match $pattern) { return $rules[$pattern] } }
+    if ($Risk -eq "Unsafe") { return "LossUnsafe" }
+    return ""
+}
+
+function Test-DefaultTick {
+    <#
+        .SYNOPSIS
+            True when a preset app is selected by default. These rules are the owner's choice.
+    #>
+    param([string]$AppId)
+    $keep = @(
+        "Microsoft.OutlookForWindows", "Microsoft.windowscommunicationsapps", "Microsoft.Office.OneNote", "5319275A.WhatsAppDesktop"
+        # Help, phone and parental controls
+        "Microsoft.GetHelp", "Microsoft.YourPhone", "MicrosoftWindows.CrossDevice", "MicrosoftCorporationII.MicrosoftFamily"
+        "Microsoft.GamingApp", "5A894077.McAfeeSecurity"
+    )
+    if ($AppId -in $keep) { return $false }
+    if ($AppId -match $script:MakerPattern) { return ($AppId -match $script:MakerExtraPattern) }
+    return ($AppId -notmatch "Copilot|OneDrive|Xbox")
+}
+
+function Get-AppCatalog {
+    <#
+        .SYNOPSIS
+            Lists the apps of the presets and of the PC maker, each once, with its state on this PC. Apps that the user installed are left out.
+    #>
+    param([PSCustomObject]$Inventory, [string]$PresetsPath)
+
+    $catalog = [ordered]@{}
+    $taken = @{}
+    foreach ($preset in @("Default", "Minimal", "Deep")) {
+        $group = if ($preset -eq "Default") { "Recommended" } else { $preset }
+        foreach ($app in @(Resolve-PresetApp -PresetsPath $PresetsPath -Preset $preset -Inventory $Inventory)) {
+            if (Test-IsProtectedApp -AppId $app.AppId -PresetsPath $PresetsPath) { continue }
+            if ($app.AppId -match $script:EverydayPattern -and $app.IsInstalled -and -not $app.IsProvisioned) { continue }
+            if (-not $catalog.Contains($app.AppId)) {
+                $tick = Test-DefaultTick -AppId $app.AppId
+                # 'Safe' is only for what is ticked by default; an app that people may use is their choice
+                $risk = if ($app.Recommendation -eq "unsafe") { "Unsafe" } elseif ($tick) { "Safe" } else { "Optional" }
+                $catalog[$app.AppId] = [PSCustomObject]@{
+                    AppId        = $app.AppId
+                    Name         = $app.DisplayName
+                    Description  = [string]$app.Description
+                    Risk         = $risk
+                    LossKey      = Get-AppLossKey -AppId $app.AppId -Risk $risk
+                    Groups       = [System.Collections.Generic.List[string]]::new()
+                    DefaultTick  = $tick
+                    Installed    = [bool]$app.IsInstalled
+                    InstalledForMe = [bool]$app.InstalledForCurrentUser
+                    Provisioned  = [bool]$app.IsProvisioned
+                    Names        = @(@($app.AppId) + @($app.Aliases) + @($app.PackageNames) | Where-Object { $_ })
+                    StoreId      = [string]$app.StoreId
+                    Box          = $null
+                }
+            }
+            $entry = $catalog[$app.AppId]
+            $entry.Groups.Add($group)
+            foreach ($name in $entry.Names) { $taken[$name] = $true }
+            if ($preset -eq "Deep") {
+                if ($app.AppId -match $script:MakerPattern) { $entry.Groups.Add("Oem") }
+                if ($app.AppId -match "Xbox|Gaming|GameOverlay") { $entry.Groups.Add("Xbox") }
+                if ($app.AppId -match "BingNews|BingWeather|BingSports|BingFinance|Zune|Clipchamp|Photos") { $entry.Groups.Add("Media") }
+            }
+        }
+    }
+
+    $mySid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $forMe = @{}
+    foreach ($package in @($Inventory.Installed)) {
+        $users = @($package.Users | Where-Object { $_ })
+        if ($users.Count -eq 0 -or @($users | Where-Object { $_.Sid -eq $mySid -and $_.InstallState -notin @("Staged", "NotInstalled") -and $_.InstallState -notlike "*pending removal*" }).Count -gt 0) {
+            $forMe[$package.Name] = $true
+        }
+    }
+    foreach ($app in @(Get-InstalledDebloatApp -PresetsPath $PresetsPath -ExcludeCoreFrameworks -Inventory $Inventory)) {
+        if ($app.IsProtected -or $taken[$app.AppId]) { continue }
+        if ($app.AppId -notmatch $script:MakerPattern) { continue }
+        $tick = Test-DefaultTick -AppId $app.AppId
+        $risk = if ($tick) { "Safe" } else { "Optional" }
+        $groups = [System.Collections.Generic.List[string]]::new()
+        if ($tick) { $groups.Add("Recommended") }
+        $groups.Add("Deep")
+        $groups.Add("Oem")
+        $catalog[$app.AppId] = [PSCustomObject]@{
+            AppId        = $app.AppId
+            Name         = Format-AppDisplayName -PackageName $app.AppId
+            Description  = ""
+            Risk         = $risk
+            LossKey      = Get-AppLossKey -AppId $app.AppId -Risk $risk
+            Groups       = $groups
+            DefaultTick  = $tick
+            Installed    = $true
+            InstalledForMe = [bool]$forMe[$app.AppId]
+            Provisioned  = [bool]$app.IsProvisioned
+            Names        = @($app.AppId)
+            StoreId      = ""
+            Box          = $null
+        }
+    }
+    $order = @{ Safe = 0; Optional = 1; Unsafe = 2 }
+    return @($catalog.Values | Sort-Object @{ Expression = { $order[$_.Risk] } }, Name)
+}
+
+function Invoke-AppSearch {
+    <#
+        .SYNOPSIS
+            Scans the installed apps once and keeps the result until something was removed or installed.
+    #>
+    if ($script:State.Inventory) { return }
+    Show-Busy -Message (Get-UiText "BusyScan")
+    try {
+        $inventory = New-AppInventory -AllUsers:$script:State.IsAdmin
+        $script:State.Apps = @(Get-AppCatalog -Inventory $inventory -PresetsPath $script:State.PresetsPath)
+        $script:State.Inventory = $inventory
+    }
+    finally { Show-Busy }
+    foreach ($problem in @($inventory.QueryErrors)) { Write-RunLog -Message "App scan: $problem" -Level "WARN" }
+    $script:Ui.ListAppsContainer.Items.Clear()
+}
+
+function Test-AppPresent {
+    <#
+        .SYNOPSIS
+            True when the chosen scope has something to remove for this app.
+    #>
+    param([PSCustomObject]$App)
+    # Windows can set OneDrive up for new accounts even when it is not installed now
+    $isOneDrive = ($App.AppId -eq "Microsoft.OneDrive")
+    switch (Get-SelectedScope) {
+        "CurrentUser" { return $App.InstalledForMe }
+        "DefaultUser" { return ($App.Provisioned -or $isOneDrive) }
+        default       { return ($App.Installed -or $App.Provisioned -or $isOneDrive) }
+    }
+}
+
+function Test-AppTicked {
+    <#
+        .SYNOPSIS
+            True when an app is selected: by the user's own choice, or by default.
+    #>
+    param([PSCustomObject]$App)
+    if (-not (Test-CustomMode)) { return ($App.DefaultTick -and $App.Groups.Contains("Recommended")) }
+    if ($script:State.AppChoice.ContainsKey($App.AppId)) { return $script:State.AppChoice[$App.AppId] }
+    return $App.DefaultTick
+}
+
+function Get-SelectedApp {
+    <#
+        .SYNOPSIS
+            Lists the apps that the run will remove: selected and really there.
+    #>
+    return @($script:State.Apps | Where-Object { $_ -and (Test-AppPresent -App $_) -and (Test-AppTicked -App $_) })
+}
+
+function Test-AppShown {
+    <#
+        .SYNOPSIS
+            True when an app matches the chosen lists, the search text and the 'on this PC' option.
+    #>
+    param([PSCustomObject]$App)
+    if ($script:Ui.ChkOnlyInstalled.IsChecked -and -not (Test-AppPresent -App $App)) { return $false }
+    if ($App.Groups.Count -gt 0 -and @($App.Groups | Where-Object { $script:State.Groups -contains $_ }).Count -eq 0) { return $false }
+    $search = $script:Ui.TxtAppFilter.Text.Trim()
+    if (-not $search) { return $true }
+    return (@($App.Name, $App.AppId, $App.Description | Where-Object { $_.IndexOf($search, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0)
+}
+
+function ConvertTo-AppRow {
+    <#
+        .SYNOPSIS
+            Describes an app in the chosen language.
+    #>
+    param([PSCustomObject]$App)
+    $label, $tone = Get-RiskLabel -Risk $App.Risk
+    $note = ""
+    if (-not (Test-AppPresent -App $App)) { $note = Get-UiText "NotOnPc" }
+    elseif (-not $App.Installed) { $note = Get-UiText "ForNewAccounts" }
+    elseif (-not $App.InstalledForMe) { $note = Get-UiText "ForOthers" }
+    $loss = if ($App.LossKey) { Get-UiText $App.LossKey } else { "" }
+    return ConvertTo-ListRow -Label $label -Tone $tone -Title $App.Name -Detail $App.Description -Loss $loss -Note $note
+}
+
+function Sync-AppBox {
+    <#
+        .SYNOPSIS
+            Creates or refreshes the checkbox of an app.
+    #>
+    param([PSCustomObject]$App)
+    if (-not $App.Box) {
+        $App.Box = [System.Windows.Controls.CheckBox]::new()
+        $App.Box.Style = $script:Ui.Window.Resources["RowCheck"]
+        $App.Box.Tag = $App.AppId
+        $App.Box.ToolTip = $App.AppId
+        # Only a click by the user is remembered; everything else follows the lists
+        $App.Box.Add_Click({
+                $script:State.AppChoice[[string]$this.Tag] = [bool]$this.IsChecked
+                Sync-Selection
+            })
+        $null = $script:Ui.ListAppsContainer.Items.Add($App.Box)
+    }
+    $row = ConvertTo-AppRow -App $App
+    $App.Box.Content = $row
+    $App.Box.IsEnabled = (Test-AppPresent -App $App)
+    Write-AccessibleName -Element $App.Box -Row $row
+}
+
+function Show-AppList {
+    <#
+        .SYNOPSIS
+            Shows the apps that match the filters. Ticks never change here.
+    #>
+    Sync-AppGroup
+    foreach ($app in @($script:State.Apps)) {
+        if (-not $app) { continue }
+        $shown = Test-AppShown -App $app
+        if ($shown) { Sync-AppBox -App $app }
+        if ($app.Box) { $app.Box.Visibility = if ($shown) { "Visible" } else { "Collapsed" } }
+    }
+    Sync-Selection
+}
+
+function Select-ShownApp {
+    <#
+        .SYNOPSIS
+            Selects, clears or inverts the apps that are visible in the list.
+    #>
+    param([ValidateSet("All", "None", "Invert")][string]$Mode)
+    foreach ($app in @($script:State.Apps | Where-Object { $_ -and $_.Box -and $_.Box.IsEnabled -and $_.Box.Visibility -eq "Visible" })) {
+        $script:State.AppChoice[$app.AppId] = switch ($Mode) {
+            "All"  { $true }
+            "None" { $false }
+            default { -not (Test-AppTicked -App $app) }
+        }
+    }
+    Sync-Selection
+}
+
+function Sync-AppGroup {
+    <#
+        .SYNOPSIS
+            Reads which app lists are chosen and shows how many of their apps are on this PC.
+    #>
+    $names = [System.Collections.Generic.List[string]]::new()
+    $script:State.Groups = @(foreach ($group in @("Recommended", "Minimal", "Deep", "Oem", "Xbox", "Media")) {
+            $box = $script:Ui["ChkCat$group"]
+            $count = @($script:State.Apps | Where-Object { $_ -and $_.Groups.Contains($group) -and (Test-AppPresent -App $_) }).Count
+            $box.Content = Get-UiText "Cat$group" $count
+            if ($box.IsChecked) {
+                $names.Add((Get-UiText "CatShort$group"))
+                $group
+            }
+        })
+    $script:Ui.TxtToggleAppCategoriesText.Text = if ($names.Count -gt 0) { Get-UiText "CatButton" ($names -join ", ") } else { Get-UiText "CatNone" }
+}
+
+#endregion
+
+#region Settings page
+
+function Sync-SettingBox {
+    <#
+        .SYNOPSIS
+            Writes the name, label and 'already on' mark of a setting in the chosen language.
+    #>
+    param([PSCustomObject]$Setting)
+    $row = ConvertTo-SettingRow -Setting $Setting
+    $row | Add-Member -MemberType NoteProperty -Name Mark -Value $(if ($Setting.Applied) { Get-UiText "AlreadyOn" } else { "" })
+    $Setting.Box.Content = $row
+    $missing = ($Setting.MinBuild -gt $script:State.Build)
+    $Setting.Box.IsEnabled = -not $missing
+    $Setting.Box.ToolTip = if ($missing) { Get-UiText "SkipNeedsBuild" } else { $null }
+    Write-AccessibleName -Element $Setting.Box -Row $row
+}
+
+function Show-SettingInfo {
+    <#
+        .SYNOPSIS
+            Explains one row in the strip under the cards.
+    #>
+    param([object]$Row)
+    $script:Ui.InfoSetting.Content = $Row
+    $script:Ui.TxtSettingInfoHint.Visibility = if ($Row) { "Collapsed" } else { "Visible" }
+}
+
+function Add-SettingCard {
+    <#
+        .SYNOPSIS
+            Creates one card with its checkboxes and drop-downs.
+    #>
+    param([string]$Name, [string]$Icon)
+
+    $resources = $script:Ui.Window.Resources
+    $frame = [System.Windows.Controls.Border]::new()
+    $frame.Style = $resources["Card"]
+    $frame.Margin = [System.Windows.Thickness]::new(0, 0, 10, 10)
+    $panel = [System.Windows.Controls.StackPanel]::new()
+    $frame.Child = $panel
+
+    $head = [System.Windows.Controls.DockPanel]::new()
+    $head.Margin = [System.Windows.Thickness]::new(0, 0, 0, 6)
+    $path = [System.Windows.Shapes.Path]::new()
+    $path.Data = $resources[$Icon]
+    $path.Stretch = "Uniform"
+    $path.Width = 15
+    $path.Height = 15
+    $path.Margin = [System.Windows.Thickness]::new(0, 0, 8, 0)
+    $path.SetResourceReference([System.Windows.Shapes.Shape]::FillProperty, "AccentText")
+    $count = [System.Windows.Controls.TextBlock]::new()
+    $count.FontSize = 12
+    $count.FontWeight = "Bold"
+    $count.VerticalAlignment = "Center"
+    $count.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, "AccentText")
+    [System.Windows.Controls.DockPanel]::SetDock($count, "Right")
+    $title = [System.Windows.Controls.TextBlock]::new()
+    $title.Style = $resources["H2"]
+    foreach ($part in @($path, $count, $title)) { $null = $head.Children.Add($part) }
+    $null = $panel.Children.Add($head)
+
+    $boxes = [System.Collections.Generic.List[object]]::new()
+    $items = [System.Collections.Generic.List[object]]::new()
+    foreach ($entry in $script:Cards[$Name]) {
+        $choice = $entry.TrimStart("*")
+        if ($script:Choices.Contains($choice)) {
+            $label = [System.Windows.Controls.TextBlock]::new()
+            $label.FontSize = 12.5
+            $label.TextWrapping = "Wrap"
+            $label.Margin = [System.Windows.Thickness]::new(0, 0, 0, 4)
+            $picker = [System.Windows.Controls.ComboBox]::new()
+            $picker.Tag = $choice
+            $picker.Add_SelectionChanged({ if (-not $script:State.IsPicking) { Select-Choice -Choice $this.Tag -Key $this.SelectedItem.Tag } })
+            $holder = [System.Windows.Controls.StackPanel]::new()
+            $holder.Margin = [System.Windows.Thickness]::new(0, 5, 0, 7)
+            $null = $holder.Children.Add($label)
+            $null = $holder.Children.Add($picker)
+            foreach ($key in $script:Choices[$choice]) { $boxes.Add($script:Ui["Chk$key"]) }
+            $script:State.Pickers[$choice] = @{ Box = $picker; Label = $label }
+            $picker.Add_MouseEnter({ Show-ChoiceInfo -Choice $this.Tag })
+            $picker.Add_GotKeyboardFocus({ Show-ChoiceInfo -Choice $this.Tag })
+            $element = $holder
+        }
+        else {
+            if ($choice -eq "CopilotAppx") {
+                $script:Ui["ChkCopilotAppx"] = [System.Windows.Controls.CheckBox]::new()
+            } else { $boxes.Add($script:Ui["Chk$choice"]) }
+            $element = $script:Ui["Chk$choice"]
+            $element.Style = $resources["SettingCheck"]
+            $element.Add_MouseEnter({ Show-SettingInfo -Row $this.Content })
+            $element.Add_GotKeyboardFocus({ Show-SettingInfo -Row $this.Content })
+        }
+        $null = $panel.Children.Add($element)
+        $items.Add([PSCustomObject]@{ Name = $choice; IsChoice = $script:Choices.Contains($choice); Element = $element })
+    }
+    return [PSCustomObject]@{ Name = $Name; Frame = $frame; Title = $title; Count = $count; Boxes = $boxes; Items = $items }
+}
+
+function Initialize-SettingPage {
+    <#
+        .SYNOPSIS
+            Creates all cards once; Sync-CardColumn places them.
+    #>
+    $icons = @{
+        Privacy = "IconShieldLock"; Taskbar = "IconBar"; Explorer = "IconFolder"; Tips = "IconBell"; Start = "IconAppGrid"; System = "IconSettingsExtras"
+        AI = "IconSparklesAI"; Update = "IconRefresh"; Browsers = "IconGlobe"; Windows = "IconPanels"; Input = "IconKeys"; Look = "IconContrast"; Games = "IconGamepadGaming"
+    }
+    $script:State.Cards = @(foreach ($name in $script:Cards.Keys) { Add-SettingCard -Name $name -Icon $icons[$name] })
+    Sync-CardColumn
+}
+
+function Sync-CardColumn {
+    <#
+        .SYNOPSIS
+            Spreads the cards over one to three columns of similar height, depending on the width of the window.
+            Cards without a match go to the end, so what a search finds starts at the top left.
+    #>
+    $width = $script:Ui.ScrollSettings.ActualWidth
+    $wanted = if ($width -eq 0 -or $width -ge 840) { 3 } elseif ($width -ge 540) { 2 } else { 1 }
+    $cards = @($script:State.Cards | Where-Object { $_.Frame.Visibility -eq "Visible" })
+    $order = "$wanted $($cards.Name)"
+    if ($order -eq $script:State.CardOrder) { return }
+    $script:State.CardOrder = $order
+
+    $grid = $script:Ui.GridSettings
+    foreach ($column in $grid.Children) { $column.Children.Clear() }
+    $grid.Children.Clear()
+    $grid.Columns = $wanted
+    $height = @(0) * $wanted
+    foreach ($number in 1..$wanted) { $null = $grid.Children.Add([System.Windows.Controls.StackPanel]::new()) }
+    foreach ($card in $cards + @($script:State.Cards | Where-Object { $_.Frame.Visibility -ne "Visible" })) {
+        $lowest = 0
+        for ($i = 1; $i -lt $wanted; $i++) { if ($height[$i] -lt $height[$lowest]) { $lowest = $i } }
+        $null = $grid.Children[$lowest].Children.Add($card.Frame)
+        $shown = @($card.Items | Where-Object { $_.Element.Visibility -eq "Visible" })
+        $height[$lowest] += 3 + $shown.Count + 1.5 * @($shown | Where-Object { $_.IsChoice }).Count
+    }
+}
+
+function Sync-SettingCard {
+    <#
+        .SYNOPSIS
+            Writes the titles of the cards and the options of the drop-downs in the chosen language.
+    #>
+    foreach ($card in $script:State.Cards) { $card.Title.Text = Get-UiText "Card$($card.Name)" }
+    $script:State.IsPicking = $true
+    try {
+        foreach ($choice in $script:State.Pickers.Keys) {
+            $picker = $script:State.Pickers[$choice]
+            $picker.Label.Text = Get-UiText "Pick$choice"
+            [System.Windows.Automation.AutomationProperties]::SetName($picker.Box, $picker.Label.Text)
+            $picker.Box.Items.Clear()
+            foreach ($key in @("") + $script:Choices[$choice]) {
+                $item = [System.Windows.Controls.ComboBoxItem]::new()
+                $item.Tag = $key
+                $setting = @($script:Settings | Where-Object { $key -and $_.Key -eq $key })[0]
+                $item.Content = if (-not $key) { Get-UiText "PickNothing" }
+                elseif ($setting.Applied) { "$(Get-UiText "Set$key") ($(Get-UiText "AlreadyOn"))" }
+                else { Get-UiText "Set$key" }
+                $item.IsEnabled = (-not $key -or $setting.Box.IsEnabled)
+                $null = $picker.Box.Items.Add($item)
+            }
+        }
+    }
+    finally { $script:State.IsPicking = $false }
+    Sync-Choice
+    Show-SettingInfo
+    Show-SettingList
+}
+
+function Sync-Choice {
+    <#
+        .SYNOPSIS
+            Shows the ticked option in every drop-down. When a file or list ticks two options of one drop-down, the first counts.
+    #>
+    $script:State.IsPicking = $true
+    try {
+        foreach ($choice in $script:State.Pickers.Keys) {
+            $chosen = ""
+            foreach ($key in $script:Choices[$choice]) {
+                $box = $script:Ui["Chk$key"]
+                if ($box.IsChecked -and $chosen) { $box.IsChecked = $false }
+                elseif ($box.IsChecked) { $chosen = $key }
+            }
+            $list = $script:State.Pickers[$choice].Box
+            foreach ($item in $list.Items) { if ($item.Tag -eq $chosen) { $list.SelectedItem = $item } }
+        }
+    }
+    finally { $script:State.IsPicking = $false }
+}
+
+function Select-Choice {
+    <#
+        .SYNOPSIS
+            Ticks one option of a drop-down and clears its others. Without a key nothing of it is changed in Windows.
+    #>
+    param([string]$Choice, [string]$Key)
+    foreach ($option in $script:Choices[$Choice]) { $script:Ui["Chk$option"].IsChecked = ($option -eq $Key) }
+    Sync-Selection
+    Show-ChoiceInfo -Choice $Choice
+}
+
+function Show-ChoiceInfo {
+    <#
+        .SYNOPSIS
+            Explains the chosen option of a drop-down.
+    #>
+    param([string]$Choice)
+    $setting = @($script:Settings | Where-Object { $_.Choice -eq $Choice -and $_.Box.IsChecked })[0]
+    if ($setting) { Show-SettingInfo -Row $setting.Box.Content }
+    else { Show-SettingInfo -Row (ConvertTo-ListRow -Title (Get-UiText "Pick$Choice") -Detail (Get-UiText "PickNothingText")) }
+}
+
+function Show-SettingList {
+    <#
+        .SYNOPSIS
+            Shows the settings that match the search text and the 'hide what is already on' option. Ticks never change here.
+    #>
+    $ui = $script:Ui
+    $search = $ui.TxtSettingFilter.Text.Trim()
+    $hide = [bool]$ui.ChkHideApplied.IsChecked
+    $ui.TxtSettingHint.Visibility = if ($ui.TxtSettingFilter.Text) { "Collapsed" } else { "Visible" }
+    $any = $false
+    foreach ($card in $script:State.Cards) {
+        $cardMatches = ($search -and $card.Title.Text.IndexOf($search, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+        $visible = 0
+        foreach ($item in $card.Items) {
+            $keys = if ($item.IsChoice) { $script:Choices[$item.Name] } else { @($item.Name) }
+            $words = @($keys | ForEach-Object { Get-UiText "Set$_"; Get-UiText "Note$_" })
+            if ($item.IsChoice) { $words += Get-UiText "Pick$($item.Name)" }
+            $shown = (-not $search -or $cardMatches -or @($words | Where-Object { $_.IndexOf($search, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0)
+            if ($shown -and $hide -and -not $item.IsChoice) {
+                $shown = @($script:Settings | Where-Object { $_.Key -eq $item.Name -and $_.Applied }).Count -eq 0
+            }
+            $item.Element.Visibility = if ($shown) { "Visible" } else { "Collapsed" }
+            if ($shown) { $visible++ }
+        }
+        $card.Frame.Visibility = if ($visible -gt 0) { "Visible" } else { "Collapsed" }
+        if ($visible -gt 0) { $any = $true }
+    }
+    Sync-CardColumn
+    $ui.TxtNoSettings.Visibility = if ($any) { "Collapsed" } else { "Visible" }
+}
+
+function Read-AppliedState {
+    <#
+        .SYNOPSIS
+            Finds out for some settings whether Windows already has them. Each is asked what it would write; nothing is changed.
+    #>
+    param([PSCustomObject[]]$Setting)
+    $scope = Get-SelectedScope
+    $saved = $env:NH_DEBLOAT_TARGET_SCOPE
+    try {
+        $env:NH_DEBLOAT_TARGET_SCOPE = $scope
+        foreach ($item in $Setting) {
+            # The personal values that can be read here belong to this account only.
+            # Scheduled tasks are no registry values and take seconds to read, so they never get a mark.
+            $readable = ($item.Key -ne "ScheduledTasks" -and ($item.Where -eq "Machine" -or ($scope -ne "DefaultUser" -and -not $script:State.OtherAccount)))
+            $applied = $false
+            if ($readable -and (Get-SettingLimit -Setting $item) -notlike "Skip*") {
+                try { $applied = Test-SettingApplied -Row @(& $item.Run $true $item.Id) }
+                catch { Write-DebloatLog -Message "State of $($item.Key): $($_.Exception.Message)" -Level "WARN" -NoConsole }
+            }
+            if ($item.Applied -ne [bool]$applied) {
+                $item.Applied = [bool]$applied
+                $script:State.MarksChanged = $true
+                Sync-SettingBox -Setting $item
+            }
+        }
+    }
+    finally { $env:NH_DEBLOAT_TARGET_SCOPE = $saved }
+}
+
+function Sync-AppliedMark {
+    <#
+        .SYNOPSIS
+            Reads the marks of the settings page a few at a time while the window is idle, so the page opens at once.
+        .DESCRIPTION
+            A newer call or leaving the page stops an older reading. That way nothing is read during a run.
+    #>
+    param([int]$First = 0, [int]$Ticket = 0)
+    if ($First -eq 0) {
+        $script:State.MarkTicket++
+        $Ticket = $script:State.MarkTicket
+        $script:State.MarksChanged = $false
+    }
+    elseif ($Ticket -ne $script:State.MarkTicket -or $script:State.Stage -ne 2 -or $script:State.IsRunning) { return }
+
+    if ($First -gt 0) { Read-AppliedState -Setting @($script:Settings | Select-Object -Skip ($First - 1) -First 5) }
+    $next = if ($First -eq 0) { 1 } else { $First + 5 }
+    if ($next -le $script:Settings.Count) {
+        $null = $script:Ui.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle,
+            [System.Action[int, int]] { param($From, $Number) Sync-AppliedMark -First $From -Ticket $Number }, $next, @($Ticket))
+    }
+    elseif ($script:State.MarksChanged) { Sync-SettingCard }
+}
+
+#endregion
+
+#region Pages
+
+function Sync-ScopeAccess {
+    <#
+        .SYNOPSIS
+            Blocks scopes this account cannot change and says why.
+        .DESCRIPTION
+            Without administrator rights only the own account can be changed. When the program runs under another
+            account than the signed-in one, 'only my account' would change the wrong account.
+    #>
+    $ui = $script:Ui
+    $isAdmin = $script:State.IsAdmin
+    $other = $script:State.OtherAccount
+    $wholePc = @($ui.RadioScopeAllUsers, $ui.RadioScopeDefaultUser)
+    foreach ($radio in $wholePc) {
+        $radio.IsEnabled = $isAdmin
+        $radio.ToolTip = if ($isAdmin) { $null } else { Get-UiText "ReasonAdmin" }
+    }
+    $ui.RadioScopeCurrentUser.IsEnabled = -not ($isAdmin -and $other)
+    $ui.RadioScopeCurrentUser.ToolTip = if ($ui.RadioScopeCurrentUser.IsEnabled) { $null } else { Get-UiText "ReasonOther" }
+    if (-not $isAdmin) { $ui.RadioScopeCurrentUser.IsChecked = $true }
+    elseif ($other -and $ui.RadioScopeCurrentUser.IsChecked) { $ui.RadioScopeAllUsers.IsChecked = $true }
+
+    $ui.TxtNotice.Text = if (-not $isAdmin) { Get-UiText "NoticeAdmin" } elseif ($other) { Get-UiText "NoticeOther" $env:USERNAME } else { "" }
+    $ui.BarNotice.Visibility = if ($ui.TxtNotice.Text) { "Visible" } else { "Collapsed" }
+    $ui.BtnRestartAdmin.Visibility = if ($isAdmin) { "Collapsed" } else { "Visible" }
+    $ui.TxtElevationStatus.Text = if ($isAdmin) { Get-UiText "ElevYes" } else { Get-UiText "ElevNo" }
+    $tone = if ($isAdmin) { "GreenText" } else { "AmberText" }
+    $ui.TxtElevationStatus.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $tone)
+    $ui.DotElevationStatus.SetResourceReference([System.Windows.Shapes.Shape]::FillProperty, $tone)
+}
+
+function Sync-ImpactBadge {
+    <#
+        .SYNOPSIS
+            Shows how much the selection changes.
+    #>
+    param([string]$Badge, [string]$Icon, [string]$Text, [PSCustomObject]$Impact)
+    $tone, $shape = switch ($Impact.Level) {
+        "High"     { "Red"; "IconAlertOctagon" }
+        "Moderate" { "Amber"; "IconAlertTriangle" }
+        default    { "Green"; "IconCheckCircle" }
+    }
+    $script:Ui[$Text].Text = Get-UiText "Impact$($Impact.Level)"
+    $script:Ui[$Badge].SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, "${tone}Bg")
+    $script:Ui[$Text].SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, "${tone}Text")
+    $script:Ui[$Icon].SetResourceReference([System.Windows.Shapes.Shape]::FillProperty, "${tone}Text")
+    $script:Ui[$Icon].Data = $script:Ui.Window.Resources[$shape]
+}
+
+function Sync-Selection {
+    <#
+        .SYNOPSIS
+            Refreshes every counter and tick from the one selection.
+    #>
+    $ui = $script:Ui
+    Sync-AppGroup
+    $apps = @(Get-SelectedApp)
+    $settings = @(Get-SelectedSetting)
+    $shown = 0
+    $shownSelected = 0
+    foreach ($app in @($script:State.Apps | Where-Object { $_ -and $_.Box })) {
+        $app.Box.IsChecked = ((Test-AppPresent -App $app) -and (Test-AppTicked -App $app))
+        if ($app.Box.Visibility -eq "Visible") {
+            $shown++
+            if ($app.Box.IsChecked) { $shownSelected++ }
+        }
+    }
+    # The same choice appears in the AI card
+    $copilot = @($script:State.Apps | Where-Object { $_ -and $_.AppId -eq "Microsoft.Copilot" })[0]
+    $copilotPresent = ($copilot -and (Test-AppPresent -App $copilot))
+    $ui["ChkCopilotAppx"].IsEnabled = [bool]$copilotPresent
+    $ui["ChkCopilotAppx"].IsChecked = [bool]($copilotPresent -and (Test-AppTicked -App $copilot))
+    $copilotRow = ConvertTo-ListRow -Label (Get-UiText "TierOptional") -Tone "Amber" -Title (Get-UiText "SetCopilotAppx") -Detail (Get-UiText "NoteCopilotAppx") -Loss (Get-UiText "LossCopilot") -Note $(if ($copilotPresent) { "" } else { Get-UiText "NotOnPc" })
+    $copilotRow | Add-Member -MemberType NoteProperty -Name Mark -Value ""
+    $ui["ChkCopilotAppx"].Content = $copilotRow
+    Write-AccessibleName -Element $ui["ChkCopilotAppx"] -Row $copilotRow
+
+    $hidden = $apps.Count - $shownSelected
+    $summary = Get-UiText "AppsShown" $shown, $shownSelected
+    if ($hidden -gt 0) { $summary += " " + (Get-UiText "AppsHidden" $hidden) }
+    if ($script:State.Inventory -and @($script:State.Inventory.QueryErrors).Count -gt 0) { $summary += " " + (Get-UiText "ScanProblem") }
+    $ui.TxtAppsSummary.Text = $summary
+    $ui.TxtTabAppsCount.Text = "$($apps.Count)"
+    Sync-Choice
+    $ui.TxtTabSettingsCount.Text = "$(@($script:Settings | Where-Object { $_.Box.IsChecked }).Count)"
+    foreach ($card in @($script:State.Cards)) { if ($card) { $card.Count.Text = "$(@($card.Boxes | Where-Object { $_.IsChecked }).Count)" } }
+    $ui.TxtFilterHint.Visibility = if ($ui.TxtAppFilter.Text) { "Collapsed" } else { "Visible" }
+
+    $count = Get-UiText "SelSummary" $apps.Count, $settings.Count
+    $ui.TxtGlobalSelectionSummary.Text = $count
+    $ui.TxtStage3Summary.Text = $count
+    $flags = @{}
+    foreach ($setting in $settings) { $flags[$setting.Key] = $true }
+    $tiers = @($apps | ForEach-Object { switch ($_.Risk) { "Safe" { "safe" } "Unsafe" { "unsafe" } default { "optional" } } })
+    $impact = Get-DebloatSafetyImpact -AppCount $apps.Count -TweakFlags $flags -SelectedAppTier $tiers
+    Sync-ImpactBadge -Badge "BadgeLiveImpact" -Icon "IconLiveImpact" -Text "TxtLiveImpact" -Impact $impact
+    Sync-ImpactBadge -Badge "BadgeStage3Impact" -Icon "IconStage3Impact" -Text "TxtStage3Impact" -Impact $impact
+
+    $nothing = ($apps.Count + $settings.Count -eq 0)
+    $ui.BtnApply.IsEnabled = (-not $nothing -and -not $script:State.IsRunning)
+    $ui.TxtBtnApply.Text = if ($nothing) { Get-UiText "ApplyNothing" } elseif (Test-DryRun) { Get-UiText "ApplyDry" } else { Get-UiText "ApplyBtn" $apps.Count, $settings.Count }
+}
+
+function Show-Stage {
+    <#
+        .SYNOPSIS
+            Shows one page: 1 start, 2 custom selection, 3 review, 4 working, 5 result, 6 undo and reinstall.
+    #>
+    param([ValidateRange(1, 6)][int]$Stage)
+
+    $ui = $script:Ui
+    $changed = ($script:State.Stage -ne $Stage)
+    $script:State.Stage = $Stage
+    $views = @("ViewStage1", "ViewStage2", "ViewStage3", "ViewStage4", "ViewStage5", "ViewRestore")
+    for ($i = 0; $i -lt $views.Count; $i++) {
+        $ui[$views[$i]].Visibility = if ($i + 1 -eq $Stage) { "Visible" } else { "Collapsed" }
+    }
+
+    # Step 2 is only there for Custom
+    $custom = Test-CustomMode
+    $ui.PillStage2.Visibility = if ($custom) { "Visible" } else { "Collapsed" }
+    $ui.StepArrow2.Visibility = $ui.PillStage2.Visibility
+    $ui.StepBar.Opacity = if ($Stage -eq 6) { 0.45 } else { 1 }
+    $number = 0
+    foreach ($step in 1..5) {
+        if ($step -ne 2 -or $custom) { $number++ }
+        $done = ($step -lt $Stage -and $Stage -le 5)
+        $active = ($step -eq $Stage)
+        $ui["TxtStepNum$step"].Text = "$number"
+        $ui["TxtStepNum$step"].Visibility = if ($done) { "Hidden" } else { "Visible" }
+        $ui["CheckStep$step"].Visibility = if ($done) { "Visible" } else { "Collapsed" }
+        $textKey = if ($active) { "AccentText" } else { "TextSecondary" }
+        $lineKey = if ($active) { "AccentLine" } else { "CardBorder" }
+        $backKey = if ($active) { "SurfaceElevated" } else { "BgDark" }
+        $ui["StepTag$step"].SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $textKey)
+        $ui["StepTag$step"].FontWeight = if ($active) { "SemiBold" } else { "Normal" }
+        $ui["PillStage$step"].SetResourceReference([System.Windows.Controls.Border]::BorderBrushProperty, $lineKey)
+        $ui["PillStage$step"].SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, $backKey)
+    }
+
+    $ui.BtnBack.Visibility = if ($Stage -in @(1, 4)) { "Collapsed" } else { "Visible" }
+    $ui.BtnNext.Visibility = if ($Stage -le 2) { "Visible" } else { "Collapsed" }
+    $ui.BtnApply.Visibility = if ($Stage -eq 3) { "Visible" } else { "Collapsed" }
+    $ui.BtnFinish.Visibility = if ($Stage -eq 5) { "Visible" } else { "Collapsed" }
+    $ui.LegendBottomBar.Visibility = if ($Stage -in @(2, 3)) { "Visible" } else { "Collapsed" }
+
+    if ($Stage -eq 2) {
+        Show-AppList
+        Sync-AppliedMark
+    }
+    if ($Stage -eq 3) { Show-Review }
+    if ($Stage -eq 5) { Show-Result }
+    if ($changed) { Show-Fade -Element $ui[$views[$Stage - 1]] }
+}
+
+function Show-Fade {
+    <#
+        .SYNOPSIS
+            Lets a page appear with a short fade, if animations are on.
+    #>
+    param([System.Windows.FrameworkElement]$Element)
+    if (-not $script:State.Animate) { return }
+    $time = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(160))
+    $Element.BeginAnimation([System.Windows.UIElement]::OpacityProperty, [System.Windows.Media.Animation.DoubleAnimation]::new(0.0, 1.0, $time))
+    $Element.RenderTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, [System.Windows.Media.Animation.DoubleAnimation]::new(6.0, 0.0, $time))
+}
+
+function Show-NextStage {
+    <#
+        .SYNOPSIS
+            Goes one page forward; the first time it scans the installed apps.
+    #>
+    if ($script:State.IsBusy) { return }
+    Invoke-AppSearch
+    if ($script:State.Stage -eq 1 -and (Test-CustomMode)) { Show-Stage -Stage 2 } else { Show-Stage -Stage 3 }
+}
+
+function Show-PreviousStage {
+    <#
+        .SYNOPSIS
+            Goes one page back.
+    #>
+    if ($script:State.IsBusy) { return }
+    switch ($script:State.Stage) {
+        3       { Show-Stage -Stage $(if (Test-CustomMode) { 2 } else { 1 }) }
+        6       { Show-Stage -Stage $script:State.ReturnStage }
+        default { Show-Stage -Stage 1 }
+    }
+}
+
+function Test-DryRun {
+    <#
+        .SYNOPSIS
+            True when the run must not change anything.
+    #>
+    return ($script:State.ForceDryRun -or [bool]$script:Ui.ChkDryRunStage3.IsChecked)
+}
+
+function Get-ScopeKey {
+    <#
+        .SYNOPSIS
+            Returns the text key of the chosen scope.
+    #>
+    switch (Get-SelectedScope) { "CurrentUser" { "ScopeCur" } "DefaultUser" { "ScopeDef" } default { "ScopeAll" } }
+}
+
+function Show-Review {
+    <#
+        .SYNOPSIS
+            Names every app and setting of the run. Items that need a second look come first.
+    #>
+    $list = $script:Ui.ListReview
+    $list.Items.Clear()
+    $scopeKey = Get-ScopeKey
+    $script:Ui.TxtStage3Scope.Text = Get-UiText $scopeKey
+    $script:Ui.TxtStage3ScopeText.Text = Get-UiText "${scopeKey}Text"
+
+    $apps = @(Get-SelectedApp)
+    $settings = @(Get-SelectedSetting)
+    $checkApps = @($apps | Where-Object { $_.Risk -eq "Unsafe" })
+    $checkSettings = @($settings | Where-Object { $_.Risk -eq "Check" })
+    if ($checkApps.Count + $checkSettings.Count -gt 0) {
+        Add-ListRow -List $list -Heading (Get-UiText "RevCheck" ($checkApps.Count + $checkSettings.Count))
+        foreach ($app in $checkApps) { Add-ListRow -List $list -Row (ConvertTo-AppRow -App $app) }
+        foreach ($setting in $checkSettings) { Add-ListRow -List $list -Row (ConvertTo-SettingRow -Setting $setting) }
+    }
+    $others = @($apps | Where-Object { $_.Risk -ne "Unsafe" })
+    Add-ListRow -List $list -Heading (Get-UiText "RevApps" $others.Count)
+    foreach ($app in $others) { Add-ListRow -List $list -Row (ConvertTo-AppRow -App $app) }
+    if ($apps.Count -eq 0) { Add-ListRow -List $list -Row (ConvertTo-ListRow -Title (Get-UiText "RevNoApps")) }
+
+    $others = @($settings | Where-Object { $_.Risk -ne "Check" })
+    Add-ListRow -List $list -Heading (Get-UiText "RevSettings" $others.Count)
+    foreach ($setting in $others) { Add-ListRow -List $list -Row (ConvertTo-SettingRow -Setting $setting) }
+    if ($settings.Count -eq 0) { Add-ListRow -List $list -Row (ConvertTo-ListRow -Title (Get-UiText "RevNoSettings")) }
+    $script:Ui.ScrollReview.ScrollToTop()
+    Sync-Selection
+}
+
+function Copy-RecommendedToCustom {
+    <#
+        .SYNOPSIS
+            Opens the Custom page with exactly what the review page shows, so single items can be changed.
+    #>
+    if (-not (Test-CustomMode)) {
+        foreach ($app in @($script:State.Apps)) { $script:State.AppChoice[$app.AppId] = [bool](Test-AppTicked -App $app) }
+        foreach ($setting in $script:Settings) { $setting.Box.IsChecked = $setting.Recommended }
+        $script:Ui.BtnCustomTuning.IsChecked = $true
+    }
+    Show-Stage -Stage 2
+}
+
+#endregion
+
+#region Run
+
+function Write-RunLog {
+    <#
+        .SYNOPSIS
+            Writes a line to the log on the page and to the log file.
+    #>
+    param([string]$Message, [ValidateSet("INFO", "WARN", "ERROR", "SUCCESS", "PREVIEW")][string]$Level = "INFO")
+    $script:Ui.TxtLiveLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $Message`r`n")
+    $script:Ui.TxtLiveLog.ScrollToEnd()
+    Write-DebloatLog -Message $Message -Level $Level -NoConsole
+}
+
+function Add-RunResult {
+    <#
+        .SYNOPSIS
+            Adds one line to the result list. The counters on the result page are made from this list only.
+    #>
+    param([ValidateSet("App", "Setting", "Step")][string]$Kind, [string]$Name, [ValidateSet("Done", "Partly", "Failed", "Skipped", "Preview")][string]$Status, [string]$Message)
+    $script:State.Results.Add([PSCustomObject]@{ Kind = $Kind; Name = $Name; Status = $Status; Message = $Message })
+    $level = switch ($Status) { "Done" { "SUCCESS" } "Failed" { "ERROR" } "Partly" { "WARN" } "Preview" { "PREVIEW" } default { "INFO" } }
+    Write-RunLog -Message "$(Get-UiText "Res$Status"): $Name. $Message" -Level $level
+}
+
+function Get-RowOutcome {
+    <#
+        .SYNOPSIS
+            Turns the rows that a setting returned into one honest status and message.
+    #>
+    param([object[]]$Row)
+    $rows = @($Row | Where-Object { $_ -and $_.Status })
+    $failed = @($rows | Where-Object { $_.Status -like "Error*" })
+    $skipped = @($rows | Where-Object { $_.Status -like "Skipped*" })
+    $done = @($rows | Where-Object { $_.Status -eq "Success" })
+    $preview = @($rows | Where-Object { $_.Status -eq "Preview" })
+
+    $status = if ($failed.Count -gt 0) { if ($done.Count -gt 0) { "Partly" } else { "Failed" } }
+    elseif ($done.Count -gt 0) { "Done" }
+    elseif ($preview.Count -gt 0) { "Preview" }
+    else { "Skipped" }
+
+    $texts = @($failed | ForEach-Object { "$($_.Name): $($_.Status -replace '^Error:\s*', '')" })
+    if ($status -in @("Skipped", "Done", "Partly")) { $texts += @($skipped | ForEach-Object { $_.Status -replace '^Skipped\s*\(?', '' -replace '\)$', '' }) }
+    $texts += @($rows | ForEach-Object { $_.Message })
+    return [PSCustomObject]@{ Status = $status; Message = (@($texts | Where-Object { $_ } | Select-Object -Unique) -join " ") }
+}
+
+function Add-JournalEntry {
+    <#
+        .SYNOPSIS
+            Saves one result in the journal of the session. A journal problem is logged and does not stop the run.
+    #>
+    param([PSCustomObject]$Session, [string]$OperationId, [string]$Category, [string]$Target, [object]$PreviousState, [string]$Status, [string]$Message, [bool]$CanRestore)
+    if (-not $Session -or $Status -eq "Preview") { return }
+    $result = switch ($Status) { "Done" { "Success" } "Partly" { "Partial" } default { $Status } }
+    $problem = if ($Status -in @("Failed", "Partly")) { $Message } else { "" }
+    try {
+        $null = Add-TransactionRecord -Session $Session -OperationId $OperationId -Category $Category -Target $Target -PreviousState $PreviousState `
+            -Result $result -Verified ($Status -eq "Done") -RollbackAvailable ($CanRestore -and $Status -in @("Done", "Partly")) -ErrorDetail $problem
+    }
+    catch { Write-RunLog -Message "Journal: $($_.Exception.Message)" -Level "WARN" }
+}
+
+function Invoke-SettingItem {
+    <#
+        .SYNOPSIS
+            Runs one setting and adds its result.
+    #>
+    param([PSCustomObject]$Setting, [PSCustomObject]$Session, [bool]$Preview)
+    $name = Get-SettingTitle -Setting $Setting
+    $limit = Get-SettingLimit -Setting $Setting
+    if ($limit -like "Skip*") {
+        Add-RunResult -Kind "Setting" -Name $name -Status "Skipped" -Message (Get-UiText $limit)
+        return
+    }
+    try { $outcome = Get-RowOutcome -Row @(& $Setting.Run $Preview $Setting.Id) }
+    catch { $outcome = [PSCustomObject]@{ Status = "Failed"; Message = $_.Exception.Message } }
+    Add-RunResult -Kind "Setting" -Name $name -Status $outcome.Status -Message $outcome.Message
+    # The old values are in changes.jsonl of the same session; that file is what undo reads
+    Add-JournalEntry -Session $Session -OperationId "$($Setting.Group).$($Setting.Key)" -Category $Setting.Group -Target $Setting.Key `
+        -PreviousState @{ RecordedIn = "changes.jsonl" } -Status $outcome.Status -Message $outcome.Message -CanRestore $true
+}
+
+function Invoke-AppItem {
+    <#
+        .SYNOPSIS
+            Removes one app and adds its result.
+    #>
+    param([PSCustomObject]$App, [PSCustomObject]$Session, [string]$Scope, [bool]$Preview)
+    try {
+        $removal = @(Remove-DebloatApp -AppIdList $App.AppId -TargetScope $Scope -PresetsPath $script:State.PresetsPath -Inventory $script:State.Inventory -Confirm:$false -WhatIf:$Preview)[-1]
+        if (-not $removal) { throw (Get-UiText "ErrNoAnswer") }
+    }
+    catch { $removal = [PSCustomObject]@{ Status = "Failed"; Message = $_.Exception.Message } }
+
+    $status = switch -Wildcard ($removal.Status) {
+        "Success"  { "Done"; break }
+        "Partial"  { "Partly"; break }
+        "Preview"  { "Preview"; break }
+        "Skipped*" { "Skipped"; break }
+        default    { "Failed" }
+    }
+    $message = [string]$removal.Message
+    if ($removal.RebootRequired) { $message = ("$message " + (Get-UiText "NeedsRestart")).Trim() }
+    Add-RunResult -Kind "App" -Name $App.Name -Status $status -Message $message
+
+    $families = @($removal.PackageFamilyNames | Where-Object { $_ })
+    $storeId = if ($removal.StoreId) { [string]$removal.StoreId } else { $App.StoreId }
+    $before = @{ PackageFamilyNames = $families; StoreId = $storeId; DisplayName = $App.Name }
+    Add-JournalEntry -Session $Session -OperationId "App.$($App.AppId)" -Category "Apps" -Target $App.AppId -PreviousState $before `
+        -Status $status -Message $message -CanRestore ([bool]($storeId -and $families.Count -gt 0))
+}
+
+function Confirm-Run {
+    <#
+        .SYNOPSIS
+            Asks before anything is changed and names what the user should know.
+    #>
+    param([PSCustomObject[]]$App, [PSCustomObject[]]$Setting)
+    $warnings = [System.Collections.Generic.List[string]]::new()
+    foreach ($item in @($App | Where-Object { $_ -and $_.LossKey -and $_.LossKey -ne "LossGame" })) { $warnings.Add("$($item.Name): $(Get-UiText $item.LossKey)") }
+    if (@($App | Where-Object { $_ -and $_.AppId -eq "Microsoft.OneDrive" }).Count -gt 0) {
+        $redirect = Test-OneDriveFolderRedirect
+        if ($redirect.IsRedirected) { $warnings.Add((Get-UiText "WarnOneDrive" ($redirect.Folders -join ", "))) }
+    }
+    foreach ($item in @($Setting | Where-Object { $_ -and $_.Risk -eq "Check" -and (Get-SettingLimit -Setting $_) -notlike "Skip*" })) {
+        $warnings.Add("$(Get-UiText "Set$($item.Key)"): $(Get-UiText "Note$($item.Key)")")
+    }
+    $text = @((Get-UiText "AskRunText" @($App).Count, @($Setting).Count, (Get-UiText (Get-ScopeKey))), (Get-UiText "$(Get-ScopeKey)Text"), (Get-UiText "AskRunUndo")) -join "`n`n"
+    return Show-Question -Title (Get-UiText "AskRunTitle") -Message $text -Warning ($warnings -join "`n") -Yes (Get-UiText "AskRunYes") -No (Get-UiText "Cancel")
+}
+
+function Open-RunSession {
+    <#
+        .SYNOPSIS
+            Creates the session folder and the restore point. Returns nothing when the user stops here.
+    #>
+    param([PSCustomObject[]]$App, [PSCustomObject[]]$Setting, [string]$Scope)
+    $session = New-TransactionSession
+    $plan = [PSCustomObject]@{
+        Version  = $script:State.Version
+        Scope    = $Scope
+        Apps     = @($App | ForEach-Object { $_.AppId })
+        Settings = @($Setting | ForEach-Object { $_.Key })
+    }
+    $wantsPoint = ([bool]$script:Ui.ChkCreateRestorePoint.IsChecked -and $script:State.IsAdmin)
+    if ($wantsPoint) { $script:Ui.TxtProgressStatus.Text = Get-UiText "RunPoint" }
+    Invoke-UiRefresh
+
+    $gate = Save-SessionRecoveryData -Session $session -BeforeStateData $plan -AttemptRestorePoint $wantsPoint -OnWait { Invoke-UiRefresh }
+    $pointName = Get-UiText "OptRestorePoint"
+    if ($gate.Halted) {
+        $missing = @($gate.MissingProtections) -join "`n"
+        Write-RunLog -Message $missing -Level "WARN"
+        $goOn = Show-Question -Title (Get-UiText "AskNoPointTitle") -Message (Get-UiText "AskNoPointText") -Warning $missing -Yes (Get-UiText "AskNoPointYes") -No (Get-UiText "Cancel")
+        if (-not $goOn) { return }
+        $null = Save-SessionRecoveryData -Session $session -BeforeStateData $plan -AttemptRestorePoint $false -ForceOverride
+        Add-RunResult -Kind "Step" -Name $pointName -Status "Failed" -Message $missing
+    }
+    elseif ($wantsPoint) {
+        # 'Existing' means Windows kept the point of the last 24 hours instead of making one
+        Add-RunResult -Kind "Step" -Name $pointName -Status "Done" -Message $gate.RestorePointMessage
+    }
+    elseif ($script:Ui.ChkCreateRestorePoint.IsChecked) {
+        Add-RunResult -Kind "Step" -Name $pointName -Status "Skipped" -Message (Get-UiText "SkipPointAdmin")
+    }
+    return $session
+}
+
+function Invoke-RunQueue {
+    <#
+        .SYNOPSIS
+            Runs all selected settings and apps, one after the other, and always cleans up.
+        .DESCRIPTION
+            The profile for new accounts is loaded only after the recovery step, and its unloading is checked.
+            If it cannot be loaded, 'new accounts only' stops and 'all users' goes on and reports it.
+    #>
+    param([PSCustomObject[]]$App, [PSCustomObject[]]$Setting, [string]$Scope, [bool]$Preview)
+
+    $session = $null
+    $mounted = $false
+    try {
+        if (-not $Preview) {
+            $session = Open-RunSession -App $App -Setting $Setting -Scope $Scope
+            if (-not $session) { return $false }
+            if ($Scope -ne "CurrentUser") {
+                $mounted = [bool](Mount-DefaultUserHive -Confirm:$false)
+                if (-not $mounted) {
+                    Add-RunResult -Kind "Step" -Name (Get-UiText "StepNewAccounts") -Status "Failed" -Message (Get-UiText $(if ($Scope -eq "DefaultUser") { "HiveStop" } else { "HiveGoOn" }))
+                    if ($Scope -eq "DefaultUser") { return $true }
+                }
+            }
+            $null = Start-ChangeRecording -SessionPath $session.SessionDir -Confirm:$false
+        }
+        # Under another account, personal values must not go to the administrator's own account
+        $env:NH_DEBLOAT_TARGET_SCOPE = if ($script:State.OtherAccount -and $Scope -eq "AllUsers") { "DefaultUser" } else { $Scope }
+
+        $total = @($Setting).Count + @($App).Count
+        $number = 0
+        $script:Ui.ProgExecution.Maximum = [Math]::Max(1, $total)
+        foreach ($item in @(@($Setting) + @($App) | Where-Object { $_ })) {
+            if ($script:State.StopRequested) {
+                Add-RunResult -Kind "Step" -Name (Get-UiText "StepStopped") -Status "Skipped" -Message (Get-UiText "StoppedAt" $number, $total)
+                break
+            }
+            $number++
+            $isApp = [bool]$item.AppId
+            $script:Ui.TxtProgressStatus.Text = if ($isApp) { Get-UiText "RunApp" $item.Name } else { Get-UiText "RunSetting" (Get-UiText "Set$($item.Key)") }
+            $script:Ui.TxtRunCount.Text = Get-UiText "RunCount" $number, $total
+            Invoke-UiRefresh
+            if ($isApp) { Invoke-AppItem -App $item -Session $session -Scope $Scope -Preview $Preview }
+            else { Invoke-SettingItem -Setting $item -Session $session -Preview $Preview }
+            $script:Ui.ProgExecution.Value = $number
+            Invoke-UiRefresh
+        }
+    }
+    catch {
+        Add-RunResult -Kind "Step" -Name (Get-UiText "StepRun") -Status "Failed" -Message $_.Exception.Message
+    }
+    finally {
+        $env:NH_DEBLOAT_TARGET_SCOPE = $null
+        if ($session) { $null = Stop-ChangeRecording -Confirm:$false }
+        if ($mounted -and -not (Dismount-DefaultUserHive -Confirm:$false)) {
+            Add-RunResult -Kind "Step" -Name (Get-UiText "StepNewAccounts") -Status "Failed" -Message (Get-UiText "HiveStuck")
+        }
+    }
+    return $true
+}
+
+function Invoke-Run {
+    <#
+        .SYNOPSIS
+            Asks, runs the selection and shows the result.
+    #>
+    if ($script:State.IsRunning -or $script:State.IsBusy) { return }
+    $ui = $script:Ui
+    $apps = @(Get-SelectedApp)
+    $settings = @(Get-SelectedSetting)
+    $scope = Get-SelectedScope
+    $preview = Test-DryRun
+    if ($apps.Count + $settings.Count -eq 0) { return }
+    if (-not $preview -and -not (Confirm-Run -App $apps -Setting $settings)) { return }
+
+    $script:State.Results = [System.Collections.Generic.List[PSCustomObject]]::new()
+    $script:State.WasPreview = $preview
+    $script:State.StopRequested = $false
+    $script:State.IsRunning = $true
+    $ui.TxtLiveLog.Clear()
+    $ui.ProgExecution.Value = 0
+    $ui.TxtRunCount.Text = ""
+    $ui.TxtProgressStatus.Text = ""
+    $ui.TxtRunTitle.Text = if ($preview) { Get-UiText "RunTitleDry" } else { Get-UiText "RunTitle" }
+    $ui.BtnCancelRun.IsEnabled = $true
+    $busyButtons = @("BtnSupport", "BtnPreferences", "BtnQuickActions", "BtnRestartAdmin")
+    foreach ($name in $busyButtons) { $ui[$name].IsEnabled = $false }
+    $finished = $true
+    try {
+        Show-Stage -Stage 4
+        Write-RunLog -Message "Start: version $($script:State.Version), scope $scope, dry run $preview, $($apps.Count) apps, $($settings.Count) settings"
+        $finished = Invoke-RunQueue -App $apps -Setting $settings -Scope $scope -Preview $preview
+        if (-not $preview) {
+            if ($finished) { $script:State.Inventory = $null }
+            $changed = @($script:State.Results | Where-Object { $_.Kind -ne "Step" -and $_.Status -in @("Done", "Partly") }).Count -gt 0
+            if ($changed -and $ui.ChkRestartExplorer.IsChecked) {
+                $ui.TxtProgressStatus.Text = Get-UiText "RunExplorer"
+                Invoke-UiRefresh
+                $null = Restart-ShellExplorer -Confirm:$false
+            }
+        }
+    }
+    finally {
+        $script:State.IsRunning = $false
+        foreach ($name in $busyButtons) { $ui[$name].IsEnabled = $true }
+        Show-Stage -Stage $(if ($finished) { 5 } else { 3 })
+    }
+    if ($script:State.CloseRequested) { $ui.Window.Close() }
+}
+
+function Show-Result {
+    <#
+        .SYNOPSIS
+            Shows counters, a title that fits them, and every item with its reason. Problems come first.
+    #>
+    $ui = $script:Ui
+    $results = @($script:State.Results)
+    $count = @{}
+    foreach ($status in @("Done", "Partly", "Failed", "Skipped", "Preview")) { $count[$status] = @($results | Where-Object { $_.Status -eq $status }).Count }
+
+    $dry = $script:State.WasPreview
+    $key, $tone, $icon = if ($dry) { "ResultDry"; "Blue"; "IconCheckCircle" }
+    elseif ($count.Failed -gt 0) { "ResultFailed"; "Red"; "IconAlertOctagon" }
+    elseif ($count.Partly -gt 0) { "ResultPartly"; "Amber"; "IconAlertTriangle" }
+    elseif ($script:State.StopRequested) { "ResultStopped"; "Amber"; "IconAlertTriangle" }
+    elseif ($count.Done -gt 0) { "ResultDone"; "Green"; "IconCheckCircle" }
+    else { "ResultNothing"; "Blue"; "IconCheckCircle" }
+    $ui.TxtResultTitle.Text = Get-UiText $key
+    $ui.TxtResultSub.Text = Get-UiText "${key}Text" $results.Count
+    $ui.TxtResultTitle.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, "${tone}Text")
+    $ui.IconResult.SetResourceReference([System.Windows.Shapes.Shape]::FillProperty, "${tone}Text")
+    $ui.IconResult.Data = $ui.Window.Resources[$icon]
+
+    $ui.TxtStatSuccess.Text = "$($count.Done + $count.Preview)"
+    $ui.TxtStatSuccessLabel.Text = if ($dry) { Get-UiText "ResPreview" } else { Get-UiText "StatDone" }
+    $ui.TxtStatPartial.Text = "$($count.Partly)"
+    $ui.TxtStatFailed.Text = "$($count.Failed)"
+    $ui.TxtStatSkipped.Text = "$($count.Skipped)"
+
+    $ui.ListResults.Items.Clear()
+    $tones = @{ Done = "Green"; Partly = "Amber"; Failed = "Red"; Skipped = "Blue"; Preview = "Blue" }
+    foreach ($status in @("Failed", "Partly", "Done", "Preview", "Skipped")) {
+        foreach ($item in @($results | Where-Object { $_.Status -eq $status })) {
+            $row = ConvertTo-ListRow -Label (Get-UiText "Res$status") -Tone $tones[$status] -Title $item.Name -Detail $item.Message -Note (Get-UiText "Kind$($item.Kind)")
+            Add-ListRow -List $ui.ListResults -Row $row
+        }
+    }
+}
+
+#endregion
+
+#region Undo and reinstall
+
+function Show-RestorePage {
+    <#
+        .SYNOPSIS
+            Opens the page for undo and reinstall. Back returns to the page before it.
+    #>
+    if ($script:State.IsRunning -or $script:State.IsBusy) { return }
+    if ($script:State.Stage -ne 6) { $script:State.ReturnStage = $script:State.Stage }
+    $script:Ui.ListRestoreResults.Items.Clear()
+    $script:Ui.TxtRestoreStatus.Text = Get-UiText "RestoreHint"
+    Show-Busy -Message (Get-UiText "BusyRestore")
+    try { Sync-RestorePage } finally { Show-Busy }
+    Show-Stage -Stage 6
+}
+
+function Sync-RestorePage {
+    <#
+        .SYNOPSIS
+            Lists earlier runs, removed apps and older registry snapshots.
+    #>
+    $ui = $script:Ui
+    $ui.LstSessions.Items.Clear()
+    foreach ($session in @(Get-DebloatSession)) {
+        if (-not $session) { continue }
+        $label, $tone = if ($session.Reverted) { (Get-UiText "SesUndone"), "Blue" }
+        elseif (@($session.RevertedCategories).Count -gt 0) { (Get-UiText "SesPart"), "Amber" }
+        elseif ($session.ChangeCount -gt 0) { (Get-UiText "SesActive"), "Green" }
+        else { (Get-UiText "SesAppsOnly"), "Blue" }
+        $row = ConvertTo-ListRow -Label $label -Tone $tone -Title ([datetime]$session.Time).ToString("g") -Detail (Get-UiText "SesDetail" $session.ChangeCount, $session.RemovedAppCount)
+        $row | Add-Member -NotePropertyName Session -NotePropertyValue $session
+        $null = $ui.LstSessions.Items.Add($row)
+    }
+    $ui.TxtNoSessions.Visibility = if ($ui.LstSessions.Items.Count -gt 0) { "Collapsed" } else { "Visible" }
+    if ($ui.LstSessions.Items.Count -gt 0) { $ui.LstSessions.SelectedIndex = 0 }
+
+    $ui.ListRemovedApps.Items.Clear()
+    foreach ($app in @(Get-ReinstallableApp)) {
+        if (-not $app) { continue }
+        $box = [System.Windows.Controls.CheckBox]::new()
+        $box.Content = $app.DisplayName
+        $box.Tag = $app
+        $box.Add_Click({ Sync-RestoreButton })
+        $null = $ui.ListRemovedApps.Items.Add($box)
+    }
+    $ui.TxtNoRemovedApps.Visibility = if ($ui.ListRemovedApps.Items.Count -gt 0) { "Collapsed" } else { "Visible" }
+
+    $ui.CboRegistrySnapshots.Items.Clear()
+    foreach ($backup in @(Get-DebloatBackup)) {
+        if (-not $backup) { continue }
+        $item = [System.Windows.Controls.ComboBoxItem]::new()
+        $item.Content = "$($backup.LastModified) ($($backup.SizeKb) KB)"
+        $item.Tag = $backup
+        $null = $ui.CboRegistrySnapshots.Items.Add($item)
+    }
+    if ($ui.CboRegistrySnapshots.Items.Count -gt 0) { $ui.CboRegistrySnapshots.SelectedIndex = 0 }
+    Sync-RestoreButton
+}
+
+function Get-UndoCategory {
+    <#
+        .SYNOPSIS
+            Returns the ticked categories. All of them together also cover values without a category.
+    #>
+    $chosen = @(foreach ($name in @("Privacy", "Shell", "Gaming", "Extras", "AI", "Apps")) { if ($script:Ui["ChkRestoreScope$name"].IsChecked) { $name } })
+    if ($chosen.Count -eq 6) { return @("All") }
+    return $chosen
+}
+
+function Sync-RestoreButton {
+    <#
+        .SYNOPSIS
+            Turns the buttons of the undo page on and off to match the selection.
+    #>
+    $ui = $script:Ui
+    $chosen = @(Get-UndoCategory)
+    $session = if ($ui.LstSessions.SelectedItem) { $ui.LstSessions.SelectedItem.Session }
+    $canUndo = ($session -and -not $session.Reverted -and $session.ChangeCount -gt 0 -and $chosen.Count -gt 0)
+    $ui.BtnPreviewSession.IsEnabled = [bool]$canUndo
+    $ui.BtnRestoreSelective.IsEnabled = [bool]$canUndo
+    $ui.BtnUndoAll.IsEnabled = (@($ui.LstSessions.Items | Where-Object { -not $_.Session.Reverted -and $_.Session.ChangeCount -gt 0 }).Count -gt 0)
+    $ui.BtnReinstallRemoved.IsEnabled = (@($ui.ListRemovedApps.Items | Where-Object { $_.IsChecked }).Count -gt 0)
+    $hasSnapshot = ($null -ne $ui.CboRegistrySnapshots.SelectedItem)
+    $ui.BtnPreviewSnapshot.IsEnabled = $hasSnapshot
+    $ui.BtnRestoreSnapshot.IsEnabled = $hasSnapshot
+    $ui.TxtToggleSelectiveRestoreText.Text = if ($chosen -contains "All") { Get-UiText "UndoScopeAll" } else { Get-UiText "UndoScopeSome" $chosen.Count }
+}
+
+function Show-RestoreResult {
+    <#
+        .SYNOPSIS
+            Counts what an undo or reinstall really did and lists every row.
+    #>
+    param([object[]]$Row, [switch]$Preview, [string]$Hint)
+    $list = $script:Ui.ListRestoreResults
+    $list.Items.Clear()
+    $count = @{ Restored = 0; Failed = 0; Left = 0; Preview = 0 }
+    $lines = foreach ($item in @($Row | Where-Object { $_ })) {
+        $status = [string]$item.Status
+        $kind, $label, $tone = switch -Wildcard ($status) {
+            "Restored"  { "Restored"; "ResRestored"; "Green"; break }
+            "Success"   { "Restored"; "ResRestored"; "Green"; break }
+            "Preview"   { "Preview"; "ResPreview"; "Blue"; break }
+            "Error*"    { "Failed"; "ResFailed"; "Red"; break }
+            "Failed"    { "Failed"; "ResFailed"; "Red"; break }
+            "Conflict"  { "Left"; "ResConflict"; "Amber"; break }
+            default     { "Left"; "ResSkipped"; "Blue" }
+        }
+        $count[$kind]++
+        $reason = $status -replace '^(Error:?|Skipped)\s*', '' -replace '^(Restored|Success|Preview|Conflict|Failed)$', ''
+        $title = if ($item.Title) { $item.Title } elseif ($item.Name) { $item.Name } else { Get-UiText "SesRun" }
+        [PSCustomObject]@{ Order = @{ Failed = 0; Left = 1; Restored = 2; Preview = 3 }[$kind]
+            Row = (ConvertTo-ListRow -Label (Get-UiText $label) -Tone $tone -Title $title -Detail (@($reason, $item.Message, $item.Path | Where-Object { $_ }) -join " ")) }
+    }
+    foreach ($line in @($lines | Sort-Object Order)) { Add-ListRow -List $list -Row $line.Row }
+
+    $text = if ($Preview) { Get-UiText "UndoPreview" $count.Preview, $count.Left, $count.Failed }
+    elseif ($count.Restored + $count.Left + $count.Failed -eq 0) { Get-UiText "UndoNothing" }
+    else { Get-UiText "UndoCount" $count.Restored, $count.Left, $count.Failed }
+    if ($Hint -and $count.Restored -gt 0) { $text += " $Hint" }
+    $script:Ui.TxtRestoreStatus.Text = $text
+    $tone = if ($count.Failed -gt 0) { "RedText" } elseif ($count.Restored -gt 0) { "GreenText" } else { "TextPrimary" }
+    $script:Ui.TxtRestoreStatus.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $tone)
+}
+
+function Invoke-RestoreWork {
+    <#
+        .SYNOPSIS
+            Runs one undo or reinstall action with a busy text, and shows its rows or its error.
+    #>
+    param([scriptblock]$Work, [string]$Busy, [switch]$Preview, [string]$Hint)
+    if ($script:State.IsRunning) { return }
+    $script:State.IsRunning = $true
+    $script:Ui.ViewRestore.IsEnabled = $false
+    $script:Ui.BtnBack.IsEnabled = $false
+    try {
+        Show-Busy -Message $Busy
+        try { $rows = @(& $Work) }
+        catch { $rows = @([PSCustomObject]@{ Name = Get-UiText "SesRun"; Status = "Error: $($_.Exception.Message)" }) }
+        foreach ($row in $rows) { if ($row) { Write-RunLog -Message "Restore: $($row.Status) $($row.Path) $($row.Name) $($row.Message)" -Level $(if ($row.Status -match "^(Error|Failed)") { "ERROR" } else { "INFO" }) } }
+        if (-not $Preview) {
+            $script:State.Inventory = $null
+            Sync-RestorePage
+        }
+        Show-RestoreResult -Row $rows -Preview:$Preview -Hint $Hint
+    }
+    finally {
+        Show-Busy
+        $script:State.IsRunning = $false
+        $script:Ui.ViewRestore.IsEnabled = $true
+        $script:Ui.BtnBack.IsEnabled = $true
+    }
+    if ($script:State.CloseRequested) { $script:Ui.Window.Close() }
+}
+
+function Invoke-SessionUndo {
+    <#
+        .SYNOPSIS
+            Undoes, or previews, the selected run for the ticked categories.
+    #>
+    param([switch]$Preview)
+    $selected = $script:Ui.LstSessions.SelectedItem
+    if (-not $selected) { return }
+    $undo = @{ SessionId = $selected.Session.SessionId; Confirm = $false; WhatIf = [bool]$Preview }
+    $chosen = @(Get-UndoCategory)
+    if ($chosen -notcontains "All") { $undo.Category = $chosen }
+    if (-not $Preview) {
+        $message = (Get-UiText "AskUndoText" $selected.Title, $selected.Session.ChangeCount) + "`n`n" + (Get-UiText "UndoAppsNote")
+        if (-not (Show-Question -Title (Get-UiText "AskUndoTitle") -Message $message -Yes (Get-UiText "UndoRun") -No (Get-UiText "Cancel"))) { return }
+    }
+    Invoke-RestoreWork -Work { Undo-DebloatSession @undo } -Busy (Get-UiText "BusyUndo") -Preview:$Preview -Hint (Get-UiText "UndoSignOut")
+}
+
+function Invoke-FullUndo {
+    <#
+        .SYNOPSIS
+            Undoes all runs after a question.
+    #>
+    $message = (Get-UiText "AskUndoAllText") + "`n`n" + (Get-UiText "UndoAppsNote")
+    if (-not (Show-Question -Title (Get-UiText "AskUndoAllTitle") -Message $message -Yes (Get-UiText "UndoAll") -No (Get-UiText "Cancel"))) { return }
+    Invoke-RestoreWork -Work { Undo-AllDebloatSession -Confirm:$false } -Busy (Get-UiText "BusyUndo") -Hint (Get-UiText "UndoSignOut")
+}
+
+function Invoke-AppReturn {
+    <#
+        .SYNOPSIS
+            Installs the ticked removed apps again from the Microsoft Store.
+    #>
+    $apps = @($script:Ui.ListRemovedApps.Items | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag })
+    if ($apps.Count -eq 0) { return }
+    $names = @($apps | ForEach-Object { $_.DisplayName }) -join ", "
+    if (-not (Show-Question -Title (Get-UiText "AskReturnTitle") -Message (Get-UiText "AskReturnText" $names) -Yes (Get-UiText "ReinstallSelected") -No (Get-UiText "Cancel"))) { return }
+    Invoke-RestoreWork -Busy (Get-UiText "BusyReturn") -Work {
+        foreach ($app in $apps) {
+            Show-Busy -Message (Get-UiText "RunReturn" $app.DisplayName)
+            try { $answer = Restore-RemovedApp -PackageFamilyName $app.PackageFamilyName -StoreId $app.StoreId -Confirm:$false }
+            catch { $answer = [PSCustomObject]@{ Status = "Failed"; Message = $_.Exception.Message } }
+            [PSCustomObject]@{ Title = $app.DisplayName; Status = $answer.Status; Message = $answer.Message }
+        }
+    }
+}
+
+function Invoke-SnapshotRestore {
+    <#
+        .SYNOPSIS
+            Restores, or previews, a registry snapshot of an older version.
+    #>
+    param([switch]$Preview)
+    $item = $script:Ui.CboRegistrySnapshots.SelectedItem
+    if (-not $item) { return }
+    $file = $item.Tag.FilePath
+    if (-not $Preview -and -not (Show-Question -Title (Get-UiText "RestoreSnapshot") -Message (Get-UiText "AskSnapshotText" $item.Tag.LastModified) -Yes (Get-UiText "RestoreSnapshot") -No (Get-UiText "Cancel"))) { return }
+    Invoke-RestoreWork -Work { Restore-RegistrySnapshot -SnapshotPath $file -Confirm:$false -WhatIf:$Preview } -Busy (Get-UiText "BusyUndo") -Preview:$Preview -Hint (Get-UiText "UndoSignOut")
+}
+
+function Invoke-StartPinRestore {
+    <#
+        .SYNOPSIS
+            Puts the Start menu pins back that were there before the first reset.
+    #>
+    if (-not (Show-Question -Title (Get-UiText "RestorePins") -Message (Get-UiText "AskPinsText") -Yes (Get-UiText "RestorePins") -No (Get-UiText "Cancel"))) { return }
+    Invoke-RestoreWork -Work { Restore-StartMenuLayout -Confirm:$false } -Busy (Get-UiText "BusyUndo")
+}
+
+function Invoke-AppRepair {
+    <#
+        .SYNOPSIS
+            Installs or registers the ticked basic Windows apps again.
+    #>
+    $ui = $script:Ui
+    if ($script:State.IsRunning) { return }
+    $names = @(@("Store", "Calculator", "Notepad", "Paint", "Photos", "Terminal") | Where-Object { $ui["ChkReinstall$_"].IsChecked })
+    if ($names.Count -eq 0) {
+        $ui.TxtReinstallLog.Text = Get-UiText "RepairNone"
+        return
+    }
+    $preview = [bool]$ui.ChkReinstallDryRun.IsChecked
+    $script:State.IsRunning = $true
+    $ui.BtnExecuteReinstallApps.IsEnabled = $false
+    $ui.BtnCloseReinstallModal.IsEnabled = $false
+    $ui.TxtReinstallLog.Clear()
+    try {
+        foreach ($name in $names) {
+            $ui.TxtReinstallLog.AppendText("$name...`r`n")
+            Invoke-UiRefresh
+            try { $answer = Install-CommonWindowsApp -AppName $name -Confirm:$false -WhatIf:$preview }
+            catch { $answer = [PSCustomObject]@{ DisplayName = $name; Status = "Error"; Message = $_.Exception.Message } }
+            $word = switch ($answer.Status) { "Success" { "ResDone" } "Preview" { "ResPreview" } "Error" { "ResFailed" } default { "ResOpen" } }
+            $level = switch ($answer.Status) { "Success" { "SUCCESS" } "Preview" { "PREVIEW" } "Error" { "ERROR" } default { "WARN" } }
+            $line = "$($answer.DisplayName): $(Get-UiText $word). $($answer.Message)"
+            $ui.TxtReinstallLog.AppendText("$line`r`n")
+            Write-RunLog -Message "Repair: $line" -Level $level
+            $ui.TxtReinstallLog.ScrollToEnd()
+        }
+        if (-not $preview) { $script:State.Inventory = $null }
+    }
+    finally {
+        $script:State.IsRunning = $false
+        $ui.BtnExecuteReinstallApps.IsEnabled = $true
+        $ui.BtnCloseReinstallModal.IsEnabled = $true
+    }
+    if ($script:State.CloseRequested) { $ui.Window.Close() }
+}
+
+#endregion
+
+#region Profiles
+
+function Export-Selection {
+    <#
+        .SYNOPSIS
+            Saves the ticked parts of the selection as a profile file.
+    #>
+    param([string]$Path)
+    Invoke-AppSearch
+    $ui = $script:Ui
+    $apps = @()
+    if ($ui.ChkExportApps.IsChecked) { $apps = @(Get-SelectedApp | ForEach-Object { $_.AppId }) }
+    $values = @{}
+    if ($ui.ChkExportTweaks.IsChecked) {
+        $selected = @(Get-SelectedSetting | ForEach-Object { $_.Key })
+        foreach ($setting in $script:Settings) { $values[$setting.Key] = ($selected -contains $setting.Key) }
+        $values["CopilotAppx"] = ($apps -contains "Microsoft.Copilot")
+    }
+    if ($ui.ChkExportOptions.IsChecked) {
+        $values["OptionTargetScope"] = Get-SelectedScope
+        $values["OptionCreateRestorePoint"] = [bool]$ui.ChkCreateRestorePoint.IsChecked
+    }
+    $null = Export-DebloatProfile -FilePath $Path -ProfileName "Custom" -SelectedApps $apps -SelectedTweaks $values -AppVersion $script:State.Version
+}
+
+function Import-Selection {
+    <#
+        .SYNOPSIS
+            Loads a profile file into the Custom page and says what of it does not apply here.
+    #>
+    param([string]$Path)
+    $loaded = Import-DebloatProfile -FilePath $Path
+    $ui = $script:Ui
+    $values = $loaded.SelectedTweaks
+    Invoke-AppSearch
+
+    $notes = [System.Collections.Generic.List[string]]::new()
+    if ($values.ContainsKey("OptionTargetScope")) {
+        $radio = $ui["RadioScope$($values.OptionTargetScope)"]
+        if ($radio.IsEnabled) { $radio.IsChecked = $true } else { $notes.Add([string]$radio.ToolTip) }
+    }
+    if ($values.ContainsKey("OptionCreateRestorePoint")) { $ui.ChkCreateRestorePoint.IsChecked = $values.OptionCreateRestorePoint }
+
+    $wanted = @($loaded.SelectedApps)
+    foreach ($app in $script:State.Apps) {
+        $script:State.AppChoice[$app.AppId] = (@($app.Names | Where-Object { $wanted -contains $_ }).Count -gt 0)
+    }
+    if ($values["CopilotAppx"]) { $script:State.AppChoice["Microsoft.Copilot"] = $true }
+    foreach ($setting in $script:Settings) {
+        foreach ($key in @($setting.Key, $setting.OldKey)) {
+            if ($key -and $values.ContainsKey($key)) {
+                $setting.Box.IsChecked = $values[$key]
+                break
+            }
+        }
+    }
+    $ui.BtnCustomTuning.IsChecked = $true
+    Show-Stage -Stage 2
+    $missing = $wanted.Count - @(Get-SelectedApp | Where-Object { $app = $_; @($app.Names | Where-Object { $wanted -contains $_ }).Count -gt 0 }).Count
+    if ($missing -gt 0) { $notes.Add((Get-UiText "LoadMissing" $missing)) }
+    $summary = Get-UiText "SelSummary" @(Get-SelectedApp).Count, @(Get-SelectedSetting).Count
+    Show-Message -Title (Get-UiText "LoadDone") -Message (@("$($loaded.ProfileName): $summary") + $notes -join "`n`n")
+}
+
+function Open-SaveDialog {
+    <#
+        .SYNOPSIS
+            Asks for a file name and saves the profile.
+    #>
+    $ui = $script:Ui
+    if (-not ($ui.ChkExportApps.IsChecked -or $ui.ChkExportTweaks.IsChecked -or $ui.ChkExportOptions.IsChecked)) { return }
+    $dialog = [Microsoft.Win32.SaveFileDialog]::new()
+    $dialog.Filter = "JSON (*.json)|*.json"
+    $dialog.FileName = "NHWinDebloater_Profile.json"
+    if ($dialog.ShowDialog($ui.Window) -ne $true) { return }
+    Hide-Modal -Name "ModalSaveProfile"
+    try {
+        Export-Selection -Path $dialog.FileName
+        Show-Message -Title (Get-UiText "SaveDone") -Message $dialog.FileName
+    }
+    catch { Show-Message -Title (Get-UiText "ErrTitle") -Message (Get-UiText "ErrSave") -Warning $_.Exception.Message }
+}
+
+function Open-LoadDialog {
+    <#
+        .SYNOPSIS
+            Asks for a profile file and loads it.
+    #>
+    $dialog = [Microsoft.Win32.OpenFileDialog]::new()
+    $dialog.Filter = "JSON (*.json)|*.json"
+    if ($dialog.ShowDialog($script:Ui.Window) -ne $true) { return }
+    try { Import-Selection -Path $dialog.FileName }
+    catch { Show-Message -Title (Get-UiText "ErrTitle") -Message (Get-UiText "ErrLoad") -Warning $_.Exception.Message }
+}
+
+#endregion
+
+#region Window
+
+function Show-SystemInfo {
+    <#
+        .SYNOPSIS
+            Fills in version, logo and PC details.
+    #>
+    param([string]$LogoPath)
+    $ui = $script:Ui
+    $ui.TxtVersion.Text = "v$($script:State.Version)"
+    $ui.TxtAboutVersion.Text = "v$($script:State.Version)"
+    foreach ($name in @("nh-lion-logo.png", "nhdigital-logo.png", "logo.png")) {
+        $file = Join-Path $LogoPath $name
+        if (-not (Test-Path $file)) { continue }
+        try {
+            $image = [System.Windows.Media.Imaging.BitmapImage]::new()
+            $image.BeginInit()
+            $image.UriSource = [Uri]$file
+            $image.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+            $image.EndInit()
+            $ui.ImgLogo.Source = $image
+            $ui.ImgLogo.Visibility = "Visible"
+            $ui.LogoFallbackBox.Visibility = "Collapsed"
+            break
+        }
+        catch { Write-Verbose "Logo '$file': $($_.Exception.Message)" }
+    }
+    $icon = Join-Path $LogoPath "logo.ico"
+    if (Test-Path $icon) {
+        try { $ui.Window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri]$icon, "None", "OnLoad") }
+        catch { Write-Verbose "Icon '$icon': $($_.Exception.Message)" }
+    }
+
+    $cpu = (Get-ItemProperty "HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0" -ErrorAction SilentlyContinue).ProcessorNameString
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction SilentlyContinue
+    $parts = @(([string]$cpu -replace '\s+', ' ').Trim())
+    if ($os) {
+        $parts += "$([math]::Round($os.TotalVisibleMemorySize / 1MB)) GB RAM"
+        $ui.TxtOsCaption.Text = "$($os.Caption -replace '^Microsoft ', '') ($($os.BuildNumber))"
+    }
+    $ui.TxtHardwareSpecs.Text = @($parts | Where-Object { $_ }) -join " - "
+}
+
+function Hide-Console {
+    <#
+        .SYNOPSIS
+            Minimises the console once the window is visible, or brings it back.
+    #>
+    param([switch]$Undo)
+    try {
+        if (-not ("NHWinDebloater.ConsoleWindow" -as [type])) {
+            Add-Type -Namespace NHWinDebloater -Name ConsoleWindow -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();
+[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int command);
+'@
+        }
+        $console = [NHWinDebloater.ConsoleWindow]::GetConsoleWindow()
+        # 6 = minimise, 9 = restore
+        if ($console -ne [IntPtr]::Zero) { $null = [NHWinDebloater.ConsoleWindow]::ShowWindow($console, $(if ($Undo) { 9 } else { 6 })) }
+    }
+    catch { Write-Verbose "Console: $($_.Exception.Message)" }
+}
+
+function Invoke-ElevatedStart {
+    <#
+        .SYNOPSIS
+            Starts the program again with administrator rights and closes this window.
+        .DESCRIPTION
+            The web installer deletes its folder when this process ends, so this one waits, minimised, for the new one.
+    #>
+    $entry = Join-Path $script:State.ProjectRoot "src\Core\Entrypoint.ps1"
+    try {
+        $process = Start-Process -FilePath "powershell.exe" -Verb RunAs -PassThru -ErrorAction Stop -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -File `"$entry`""
+    }
+    catch {
+        Show-Message -Title (Get-UiText "ErrTitle") -Message (Get-UiText "ErrAdmin") -Warning $_.Exception.Message
+        return
+    }
+    $script:Ui.Window.WindowState = "Minimized"
+    $script:Ui.Window.ShowInTaskbar = $false
+    while (-not $process.HasExited) {
+        Invoke-UiRefresh
+        Start-Sleep -Milliseconds 300
+    }
+    $script:Ui.Window.Close()
+}
+
+function Invoke-CloseRequest {
+    <#
+        .SYNOPSIS
+            Handles closing the window. During a run it asks first and stops after the current item.
+    #>
+    param([System.ComponentModel.CancelEventArgs]$Request)
+    if ($script:State.QuestionFrame) {
+        $Request.Cancel = $true
+        Close-Question -Answer $false
+        return
+    }
+    if (-not $script:State.IsRunning) { return }
+    $Request.Cancel = $true
+    if ($script:State.StopRequested) { return }
+    # The question needs its own turn: a window cannot open anything while it is closing
+    $null = $script:Ui.Window.Dispatcher.BeginInvoke([Action] {
+            if (-not $script:State.IsRunning) { return }
+            $yes = Show-Question -Title (Get-UiText "AskCloseTitle") -Message (Get-UiText "AskCloseText") -Yes (Get-UiText "AskCloseYes") -No (Get-UiText "AskCloseNo")
+            if (-not $yes) { return }
+            if (-not $script:State.IsRunning) {
+                $script:Ui.Window.Close()
+                return
+            }
+            $script:State.CloseRequested = $true
+            Invoke-StopRequest
+        })
+}
+
+function Invoke-StopRequest {
+    <#
+        .SYNOPSIS
+            Ends the run after the item that is being processed.
+    #>
+    $script:State.StopRequested = $true
+    $script:Ui.BtnCancelRun.IsEnabled = $false
+    $script:Ui.TxtRunTitle.Text = Get-UiText "RunStopping"
+}
+
+function Invoke-EscapeKey {
+    <#
+        .SYNOPSIS
+            Closes what is on top: question, menu, dialog, undo page. Returns true when something was closed.
+    #>
+    if ($script:State.QuestionFrame) {
+        Close-Question -Answer $false
+        return $true
+    }
+    foreach ($name in @("PopupSupport", "PopupQuickActions", "PopupAppCategories", "PopupSelectiveRestore")) {
+        if ($script:Ui[$name].IsOpen) {
+            $script:Ui[$name].IsOpen = $false
+            return $true
+        }
+    }
+    if ($script:State.IsRunning) { return $false }
+    foreach ($name in @("ModalReinstallApps", "ModalPreferences", "ModalSaveProfile", "ModalAbout")) {
+        if ($script:Ui[$name].Visibility -eq "Visible") {
+            Hide-Modal -Name $name
+            return $true
+        }
+    }
+    if ($script:State.Stage -eq 6) {
+        Show-PreviousStage
+        return $true
+    }
+    return $false
+}
+
+function Connect-Navigation {
+    <#
+        .SYNOPSIS
+            Connects title bar, menu, footer and links.
+    #>
+    $ui = $script:Ui
+    $ui.BtnClose.Add_Click({ $script:Ui.Window.Close() })
+    $ui.BtnFinish.Add_Click({ $script:Ui.Window.Close() })
+    $ui.BtnMinimize.Add_Click({ $script:Ui.Window.WindowState = "Minimized" })
+    $ui.BtnBack.Add_Click({ Show-PreviousStage })
+    $ui.BtnNext.Add_Click({ Show-NextStage })
+    $ui.BtnApply.Add_Click({ Invoke-Run })
+    $ui.BtnCancelRun.Add_Click({ Invoke-StopRequest })
+    $ui.BtnRestartAdmin.Add_Click({ Invoke-ElevatedStart })
+    $ui.BtnConfirmYes.Add_Click({ Close-Question -Answer $true })
+    $ui.BtnConfirmNo.Add_Click({ Close-Question -Answer $false })
+
+    $ui.BtnSupport.Add_Click({ $script:Ui.PopupSupport.IsOpen = $true })
+    $ui.BtnQuickActions.Add_Click({ $script:Ui.PopupQuickActions.IsOpen = $true })
+    $ui.BtnPreferences.Add_Click({ Show-Modal -Name "ModalPreferences" -Focus "BtnClosePreferences" })
+    $ui.BtnClosePreferences.Add_Click({ Hide-Modal -Name "ModalPreferences" })
+    $ui.BtnActionAbout.Add_Click({ Show-Modal -Name "ModalAbout" -Focus "BtnCloseAboutModal" })
+    $ui.BtnCloseAboutModal.Add_Click({ Hide-Modal -Name "ModalAbout" })
+    $ui.BtnActionSaveProfile.Add_Click({ Show-Modal -Name "ModalSaveProfile" -Focus "BtnConfirmSaveProfile" })
+    $ui.BtnCancelSaveProfile.Add_Click({ Hide-Modal -Name "ModalSaveProfile" })
+    $ui.BtnConfirmSaveProfile.Add_Click({ Open-SaveDialog })
+    $ui.BtnActionLoadProfile.Add_Click({
+            $script:Ui.PopupQuickActions.IsOpen = $false
+            Open-LoadDialog
+        })
+    foreach ($name in @("BtnActionReinstallApps", "BtnStage5ReinstallApps")) {
+        $ui[$name].Add_Click({ Show-Modal -Name "ModalReinstallApps" -Focus "BtnCloseReinstallModal" })
+    }
+    $ui.BtnCloseReinstallModal.Add_Click({ Hide-Modal -Name "ModalReinstallApps" })
+    $ui.BtnExecuteReinstallApps.Add_Click({ Invoke-AppRepair })
+    $ui.BtnActionRecoveryRollback.Add_Click({
+            $script:Ui.PopupQuickActions.IsOpen = $false
+            Show-RestorePage
+        })
+    $ui.BtnOpenRestore.Add_Click({ Show-RestorePage })
+
+    $pages = @{
+        BtnSupportOneTime    = "https://rzp.io/rzp/nh-win-debloater"
+        BtnSupportMonthly    = "https://rzp.io/rzp/j9CGaaRR"
+        BtnAboutSupport      = "https://rzp.io/rzp/nh-win-debloater"
+        BtnActionWikiDocs    = "https://github.com/nadeemhaaju143/nh-win-debloater/wiki"
+        BtnActionReportIssue = "https://github.com/nadeemhaaju143/nh-win-debloater/issues"
+        BtnDesktopPrograms   = "ms-settings:appsfeatures"
+    }
+    foreach ($name in $pages.Keys) {
+        $ui[$name].CommandParameter = $pages[$name]
+        $ui[$name].Add_Click({ Open-Target -Target $this.CommandParameter })
+    }
+    $ui.LinkNhDigital.Add_RequestNavigate({
+            param($Source, $Request)
+            Open-Target -Target $Request.Uri.AbsoluteUri
+            $Request.Handled = $true
+        })
+    foreach ($name in @("BtnActionOpenLogs", "BtnOpenLog")) { $ui[$name].Add_Click({ Open-Target -Target $script:State.LogFile }) }
+    $ui.BtnOpenBackups.Add_Click({
+            $folder = Join-Path $env:LOCALAPPDATA "NHWinDebloater"
+            Open-Target -Target $folder
+        })
+    $ui.BtnRestartExplorer.Add_Click({ Restart-ShellExplorer -Confirm:$false })
+
+    $ui.Window.Add_PreviewKeyDown({
+            param($Source, $Key)
+            if ($Key.Key -eq [System.Windows.Input.Key]::Escape) { $Key.Handled = [bool](Invoke-EscapeKey) }
+        })
+    $ui.Window.Add_Closing({
+            param($Source, $Request)
+            Invoke-CloseRequest -Request $Request
+        })
+}
+
+function Connect-Selection {
+    <#
+        .SYNOPSIS
+            Connects the pages where the user chooses.
+    #>
+    $ui = $script:Ui
+    foreach ($name in @("RadioScopeAllUsers", "RadioScopeCurrentUser", "RadioScopeDefaultUser")) {
+        $ui[$name].Add_Checked({
+                foreach ($app in @($script:State.Apps)) { if ($app -and $app.Box) { Sync-AppBox -App $app } }
+                foreach ($setting in $script:Settings) { Sync-SettingBox -Setting $setting }
+                if ($script:State.Stage -eq 2) { Sync-AppliedMark }
+                Sync-Selection
+            })
+    }
+    foreach ($name in @("BtnRecommendedSetup", "BtnCustomTuning")) { $ui[$name].Add_Checked({ Show-Stage -Stage $script:State.Stage }) }
+    foreach ($setting in $script:Settings) { $setting.Box.Add_Click({ Sync-Selection }) }
+    $ui.BtnTicksUsual.Add_Click({
+            foreach ($setting in $script:Settings) { $setting.Box.IsChecked = $setting.Custom }
+            Sync-Selection
+        })
+    $ui.BtnTicksNone.Add_Click({
+            foreach ($setting in $script:Settings) { $setting.Box.IsChecked = $false }
+            Sync-Selection
+        })
+    $ui.TxtSettingFilter.Add_TextChanged({ Show-SettingList })
+    $ui.ChkHideApplied.Add_Click({ Show-SettingList })
+    $ui.ScrollSettings.Add_SizeChanged({ Sync-CardColumn })
+    $ui["ChkCopilotAppx"].Add_Click({
+            $script:State.AppChoice["Microsoft.Copilot"] = [bool]$this.IsChecked
+            Sync-Selection
+        })
+
+    foreach ($group in @("Recommended", "Minimal", "Deep", "Oem", "Xbox", "Media")) { $ui["ChkCat$group"].Add_Click({ Show-AppList }) }
+    foreach ($name in @("BtnCatSelectAll", "BtnCatClear")) {
+        $ui[$name].CommandParameter = ($name -eq "BtnCatSelectAll")
+        $ui[$name].Add_Click({
+                foreach ($group in @("Recommended", "Minimal", "Deep", "Oem", "Xbox", "Media")) { $script:Ui["ChkCat$group"].IsChecked = $this.CommandParameter }
+                Show-AppList
+                # 'Select all' ticks the apps too, not only the lists
+                if ($this.CommandParameter) { Select-ShownApp -Mode "All" }
+            })
+    }
+    $ui.ChkOnlyInstalled.Add_Click({ Show-AppList })
+    $ui.TxtAppFilter.Add_TextChanged({ Show-AppList })
+    $ui.BtnSelectAllApps.Add_Click({ Select-ShownApp -Mode "All" })
+    $ui.BtnDeselectAllApps.Add_Click({ Select-ShownApp -Mode "None" })
+    $ui.BtnInvertSelection.Add_Click({ Select-ShownApp -Mode "Invert" })
+    $ui.BtnClearEveryApp.Add_Click({
+            foreach ($app in @($script:State.Apps)) { if ($app) { $script:State.AppChoice[$app.AppId] = $false } }
+            Sync-Selection
+        })
+
+    $ui.BtnEditSelection.Add_Click({ Copy-RecommendedToCustom })
+    $ui.ChkDryRunStage3.Add_Click({ Sync-Selection })
+    # Two boxes, one option
+    $ui.ChkPrefRestorePoint.Add_Click({ $script:Ui.ChkCreateRestorePoint.IsChecked = $this.IsChecked })
+    $ui.ChkCreateRestorePoint.Add_Click({ $script:Ui.ChkPrefRestorePoint.IsChecked = $this.IsChecked })
+}
+
+function Connect-RestorePage {
+    <#
+        .SYNOPSIS
+            Connects the undo page and the preferences.
+    #>
+    $ui = $script:Ui
+    $ui.LstSessions.Add_SelectionChanged({ Sync-RestoreButton })
+    $ui.CboRegistrySnapshots.Add_SelectionChanged({ Sync-RestoreButton })
+    $ui.BtnPreviewSession.Add_Click({ Invoke-SessionUndo -Preview })
+    $ui.BtnRestoreSelective.Add_Click({ Invoke-SessionUndo })
+    $ui.BtnUndoAll.Add_Click({ Invoke-FullUndo })
+    $ui.BtnReinstallRemoved.Add_Click({ Invoke-AppReturn })
+    $ui.BtnPreviewSnapshot.Add_Click({ Invoke-SnapshotRestore -Preview })
+    $ui.BtnRestoreSnapshot.Add_Click({ Invoke-SnapshotRestore })
+    $ui.BtnActionStartMenuRollback.Add_Click({ Invoke-StartPinRestore })
+    $categories = @("Privacy", "Shell", "Gaming", "Extras", "AI", "Apps")
+    foreach ($name in $categories) { $ui["ChkRestoreScope$name"].Add_Click({ Sync-RestoreButton }) }
+    $choices = @{
+        BtnRestoreScopeAll        = $categories
+        BtnRestoreScopeTweaksOnly = @("Privacy", "Shell", "Gaming", "Extras", "AI")
+        BtnRestoreScopeAppsOnly   = @("Apps")
+        BtnRestoreScopeClear      = @()
+    }
+    foreach ($name in $choices.Keys) {
+        $ui[$name].Tag = $null
+        $ui[$name].CommandParameter = $choices[$name]
+        $ui[$name].Add_Click({
+                $chosen = @($this.CommandParameter)
+                foreach ($category in @("Privacy", "Shell", "Gaming", "Extras", "AI", "Apps")) { $script:Ui["ChkRestoreScope$category"].IsChecked = ($chosen -contains $category) }
+                Sync-RestoreButton
+            })
+    }
+
+    $ui.RadioThemeAuto.Add_Checked({ Sync-Theme -Theme "auto" })
+    $ui.RadioThemeDark.Add_Checked({ Sync-Theme -Theme "dark" })
+    $ui.RadioThemeLight.Add_Checked({ Sync-Theme -Theme "light" })
+    $ui.CmbLanguage.Add_SelectionChanged({ if ($script:Ui.CmbLanguage.SelectedItem) { Sync-Language -Language $script:Ui.CmbLanguage.SelectedItem.Tag } })
+    $ui.ChkPrefAnimations.Add_Click({ Sync-Animation })
+}
 
 function Show-DebloaterWindow {
     <#
         .SYNOPSIS
-            Initializes and displays the NH Win Debloater WPF Guided Assistant.
+            Shows the NH Win Debloater window and returns when it is closed.
+        .DESCRIPTION
+            OnWindowReady is for tests and screenshots: it runs with the finished window as argument, and the window
+            is then not shown at all.
     #>
     [CmdletBinding()]
     param(
         [string]$ProjectRoot,
-        [switch]$DryRun
+        [switch]$DryRun,
+        [scriptblock]$OnWindowReady
     )
 
-    if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
-        $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    if (-not $ProjectRoot) { $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+
+    foreach ($name in @("RegistryProvider", "ServiceProvider", "TaskProvider", "AppManager", "SettingCatalog", "PrivacySearch", "ShellCustomization", "SystemTweaks", "ExecutionLog", "PreflightValidator", "TransactionJournal", "RollbackEngine")) {
+        if (-not (Get-Module -Name $name)) { Import-Module (Join-Path $ProjectRoot "src\Core\$name.psm1") -Global }
     }
 
-    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms | Out-Null
-    $script:GlobalDryRun = [bool]$DryRun
-
-    # 1. Resolve Paths
-    $corePath = Join-Path $ProjectRoot "src\Core"
-    $presetsPath = Join-Path $ProjectRoot "src\Presets"
-    $xamlPath = Join-Path $ProjectRoot "src\UI\MainWindow.xaml"
-    $versionPath = Join-Path $ProjectRoot "VERSION.txt"
-    $script:AppVersion = if (Test-Path $versionPath) { (Get-Content -Path $versionPath -Raw).Trim() } else { "0.5" }
-    $logoDir = Join-Path $ProjectRoot "assets\logo"
-
-    # 2. Import Core Modules
-    Import-Module (Join-Path $corePath "AppManager.psm1") -Force
-    Import-Module (Join-Path $corePath "PrivacySearch.psm1") -Force
-    Import-Module (Join-Path $corePath "ShellCustomization.psm1") -Force
-    Import-Module (Join-Path $corePath "SystemTweaks.psm1") -Force
-    Import-Module (Join-Path $corePath "ExecutionLog.psm1") -Force
-    Import-Module (Join-Path $corePath "PreflightValidator.psm1") -Force
-    Import-Module (Join-Path $corePath "TransactionJournal.psm1") -Force
-    Import-Module (Join-Path $corePath "RollbackEngine.psm1") -Force
-    Import-Module (Join-Path $corePath "RegistryProvider.psm1") -Force
-    Import-Module (Join-Path $corePath "ServiceProvider.psm1") -Force
-    Import-Module (Join-Path $corePath "TaskProvider.psm1") -Force
-
-    Initialize-DebloatLogger -Version $script:AppVersion | Out-Null
-
-    # 3. Load XAML
-    if (-not (Test-Path $xamlPath)) {
-        Write-Error "MainWindow.xaml not found at: $xamlPath"
-        return
+    $versionFile = Join-Path $ProjectRoot "VERSION.txt"
+    $version = if (Test-Path $versionFile) { (Get-Content -Path $versionFile -Raw).Trim() } else { "?" }
+    $script:Ui = @{}
+    $script:Settings = @()
+    $script:State = @{
+        ProjectRoot = $ProjectRoot; PresetsPath = (Join-Path $ProjectRoot "src\Presets"); TranslationsPath = (Join-Path $ProjectRoot "src\UI\Translations.json")
+        Version = $version; LogFile = (Initialize-DebloatLogger -Version $version); ForceDryRun = [bool]$DryRun
+        IsAdmin = (Test-IsElevated); OtherAccount = $false; Animate = $false
+        Build = [Environment]::OSVersion.Version.Build; Cards = @(); Pickers = @{}; CardOrder = ""; IsPicking = $false; MarkTicket = 0; MarksChanged = $false
+        Stage = 1; ReturnStage = 1; IsRunning = $false; IsBusy = $false; StopRequested = $false; CloseRequested = $false; QuestionFrame = $null; Answer = $false
+        Inventory = $null; Apps = @(); Groups = @("Recommended"); Results = [System.Collections.Generic.List[PSCustomObject]]::new(); WasPreview = $false
+        # Custom has always removed the Copilot app by default, Recommended never
+        AppChoice = @{ "Microsoft.Copilot" = $true }
     }
 
-    $xaml = Get-Content -Path $xamlPath -Raw -Encoding UTF8
-    $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xaml))
-    try {
-        $window = [System.Windows.Markup.XamlReader]::Load($reader)
+    $xaml = [System.IO.File]::ReadAllText((Join-Path $ProjectRoot "src\UI\MainWindow.xaml"), [System.Text.Encoding]::UTF8)
+    $window = [System.Windows.Markup.XamlReader]::Parse($xaml)
+    $script:Ui.Window = $window
+    foreach ($match in [regex]::Matches($xaml, 'x:Name="(\w+)"')) {
+        $element = $window.FindName($match.Groups[1].Value)
+        if ($element) { $script:Ui[$match.Groups[1].Value] = $element }
     }
+    $script:State.DarkTheme = $window.Resources.MergedDictionaries[0]
+
+    # Fits small screens; the pages scroll
+    $area = [System.Windows.SystemParameters]::WorkArea
+    $window.MinHeight = [Math]::Min($window.MinHeight, $area.Height)
+    $window.MinWidth = [Math]::Min($window.MinWidth, $area.Width)
+    $window.Height = [Math]::Min($window.Height, $area.Height)
+    $window.Width = [Math]::Min($window.Width, $area.Width)
+    $window.MaxHeight = $area.Height
+    $window.MaxWidth = $area.Width
+
+    $script:Settings = @(Get-SettingTable)
+    foreach ($setting in $script:Settings) { $setting.Box.IsChecked = $setting.Custom }
+    Initialize-SettingPage
+    if ($DryRun) {
+        $script:Ui.ChkDryRunStage3.IsChecked = $true
+        $script:Ui.ChkDryRunStage3.IsEnabled = $false
+    }
+    Sync-Theme -Theme "auto"
+    Sync-Animation
+    Sync-Language -Language "auto"
+    Connect-Navigation
+    Connect-Selection
+    Connect-RestorePage
+
+    $logoPath = Join-Path $ProjectRoot "assets\logo"
+    if ($OnWindowReady) {
+        Show-SystemInfo -LogoPath $logoPath
+        return (& $OnWindowReady $window)
+    }
+
+    # Slower questions wait until the window is visible
+    $window.Add_ContentRendered({
+            Show-SystemInfo -LogoPath $logoPath
+            $script:State.OtherAccount = [bool](Test-ElevatedAsOtherUser)
+            Sync-ScopeAccess
+            Sync-Selection
+            Hide-Console
+        })
+    $window.Dispatcher.Add_UnhandledException({
+            param($Source, $Problem)
+            $Problem.Handled = $true
+            Write-DebloatLog -Message "Window: $($Problem.Exception.GetBaseException().Message)" -Level "ERROR" -NoConsole
+            if (-not $script:State.QuestionFrame) {
+                Show-Message -Title (Get-UiText "ErrTitle") -Message (Get-UiText "ErrGeneral") -Warning $Problem.Exception.GetBaseException().Message
+            }
+        })
+    try { $null = $window.ShowDialog() }
     finally {
-        $reader.Close()
-    }
-
-    # 4. Find UI Elements
-    $txtVersion = $window.FindName("TxtVersion")
-    $imgLogo = $window.FindName("ImgLogo")
-    $logoFallbackBox = $window.FindName("LogoFallbackBox")
-    $txtHardwareSpecs = $window.FindName("TxtHardwareSpecs")
-    $txtOsCaption = $window.FindName("TxtOsCaption")
-    $txtElevationStatus = $window.FindName("TxtElevationStatus")
-    $dotElevationStatus = $window.FindName("DotElevationStatus")
-    $btnActionReinstallApps = $window.FindName("BtnActionReinstallApps")
-    $txtWelcomeHeading = $window.FindName("TxtWelcomeHeading")
-    $txtWelcomeSubtitle = $window.FindName("TxtWelcomeSubtitle")
-    $txtRecSetupTitle = $window.FindName("TxtRecSetupTitle")
-    $txtRecSetupDesc = $window.FindName("TxtRecSetupDesc")
-    $txtCustomTuningTitle = $window.FindName("TxtCustomTuningTitle")
-    $txtCustomTuningDesc = $window.FindName("TxtCustomTuningDesc")
-    $iconRecSetup = $window.FindName("IconRecSetup")
-    $iconCustomTuning = $window.FindName("IconCustomTuning")
-
-    $stepTag1 = $window.FindName("StepTag1")
-    $stepTag2 = $window.FindName("StepTag2")
-    $stepTag3 = $window.FindName("StepTag3")
-    $stepTag4 = $window.FindName("StepTag4")
-    $stepTag5 = $window.FindName("StepTag5")
-
-    $pillStage1 = $window.FindName("PillStage1")
-    $pillStage2 = $window.FindName("PillStage2")
-    $pillStage3 = $window.FindName("PillStage3")
-    $pillStage4 = $window.FindName("PillStage4")
-    $pillStage5 = $window.FindName("PillStage5")
-
-    $badgeStep1 = $window.FindName("BadgeStep1")
-    $badgeStep2 = $window.FindName("BadgeStep2")
-    $badgeStep3 = $window.FindName("BadgeStep3")
-    $badgeStep4 = $window.FindName("BadgeStep4")
-    $badgeStep5 = $window.FindName("BadgeStep5")
-
-    $checkStep1 = $window.FindName("CheckStep1")
-    $checkStep2 = $window.FindName("CheckStep2")
-    $checkStep3 = $window.FindName("CheckStep3")
-    $checkStep4 = $window.FindName("CheckStep4")
-    $checkStep5 = $window.FindName("CheckStep5")
-
-    $viewStage1 = $window.FindName("ViewStage1")
-    $viewStage2 = $window.FindName("ViewStage2")
-    $viewStage3 = $window.FindName("ViewStage3")
-    $viewStage4 = $window.FindName("ViewStage4")
-    $viewStage5 = $window.FindName("ViewStage5")
-
-    # Stage 1: Preset Cards & Scope Radios
-    $cardPresetMinimal = $window.FindName("CardPresetMinimal")
-    $cardPresetDefault = $window.FindName("CardPresetDefault")
-    $cardPresetDeep = $window.FindName("CardPresetDeep")
-    $radioPresetMinimal = $window.FindName("RadioPresetMinimal")
-    $radioPresetDefault = $window.FindName("RadioPresetDefault")
-    $radioPresetDeep = $window.FindName("RadioPresetDeep")
-    $radioScopeAllUsers = $window.FindName("RadioScopeAllUsers")
-    $radioScopeCurrentUser = $window.FindName("RadioScopeCurrentUser")
-    $radioScopeDefaultUser = $window.FindName("RadioScopeDefaultUser")
-
-    # Stage 2 Header Live Counters & Badges
-    $txtGlobalSelectionSummary = $window.FindName("TxtGlobalSelectionSummary")
-    $badgeLiveImpact = $window.FindName("BadgeLiveImpact")
-    $iconLiveImpact = $window.FindName("IconLiveImpact")
-    $txtLiveImpact = $window.FindName("TxtLiveImpact")
-
-    # Per-Tab Count Badges
-    $txtTabAppsCount = $window.FindName("TxtTabAppsCount")
-    $txtTabPrivacyCount = $window.FindName("TxtTabPrivacyCount")
-    $txtTabShellCount = $window.FindName("TxtTabShellCount")
-    $txtTabGamingCount = $window.FindName("TxtTabGamingCount")
-    $txtTabExtrasCount = $window.FindName("TxtTabExtrasCount")
-    $txtTabAICount = $window.FindName("TxtTabAICount")
-
-    # Tab 1: Apps & Multi-Select Category Filters
-    $txtAppFilter = $window.FindName("TxtAppFilter")
-    $toggleAppCategories = $window.FindName("ToggleAppCategories")
-    $txtToggleAppCategoriesText = $window.FindName("TxtToggleAppCategoriesText")
-    $chkCatRecommended = $window.FindName("ChkCatRecommended")
-    $chkCatMinimal = $window.FindName("ChkCatMinimal")
-    $chkCatDeep = $window.FindName("ChkCatDeep")
-    $chkCatOem = $window.FindName("ChkCatOem")
-    $chkCatXbox = $window.FindName("ChkCatXbox")
-    $chkCatMedia = $window.FindName("ChkCatMedia")
-    $btnCatSelectAll = $window.FindName("BtnCatSelectAll")
-    $btnCatClear = $window.FindName("BtnCatClear")
-
-    $chkOnlyInstalled = $window.FindName("ChkOnlyInstalled")
-    $btnSelectAllApps = $window.FindName("BtnSelectAllApps")
-    $btnDeselectAllApps = $window.FindName("BtnDeselectAllApps")
-    $btnInvertSelection = $window.FindName("BtnInvertSelection")
-    $txtAppsSummary = $window.FindName("TxtAppsSummary")
-    $listAppsContainer = $window.FindName("ListAppsContainer")
-
-    # Stage 2: TabControl
-    $tabStage2Controls = $window.FindName("TabStage2Controls")
-
-    # Tab 2: Privacy & Search
-    $togglePrivacyPresets = $window.FindName("TogglePrivacyPresets")
-    $txtTogglePrivacyText = $window.FindName("TxtTogglePrivacyText")
-    $chkPrivTelemetry = $window.FindName("ChkPrivTelemetry")
-    $chkPrivSearch = $window.FindName("ChkPrivSearch")
-    $chkPrivActivity = $window.FindName("ChkPrivActivity")
-    $chkPrivAds = $window.FindName("ChkPrivAds")
-    $btnPrivSelectAll = $window.FindName("BtnPrivSelectAll")
-    $btnPrivClear = $window.FindName("BtnPrivClear")
-    $btnSelectAllPrivacy = $window.FindName("BtnSelectAllPrivacy")
-    $btnDeselectAllPrivacy = $window.FindName("BtnDeselectAllPrivacy")
-    $chkTelemetry = $window.FindName("ChkTelemetry")
-    $chkBingSearch = $window.FindName("ChkBingSearch")
-    $chkAdvertisingId = $window.FindName("ChkAdvertisingId")
-    $chkActivityHistory = $window.FindName("ChkActivityHistory")
-    $chkTailoredExp = $window.FindName("ChkTailoredExp")
-
-    # Tab 3: UI & Shell
-    $toggleShellPresets = $window.FindName("ToggleShellPresets")
-    $txtToggleShellText = $window.FindName("TxtToggleShellText")
-    $chkShellClean = $window.FindName("ChkShellClean")
-    $chkShellPowerUser = $window.FindName("ChkShellPowerUser")
-    $chkShellTaskbar = $window.FindName("ChkShellTaskbar")
-    $btnShellSelectAll = $window.FindName("BtnShellSelectAll")
-    $btnShellClear = $window.FindName("BtnShellClear")
-    $btnSelectAllShell = $window.FindName("BtnSelectAllShell")
-    $btnDeselectAllShell = $window.FindName("BtnDeselectAllShell")
-    $chkShowExt = $window.FindName("ChkShowExt")
-    $chkShowHidden = $window.FindName("ChkShowHidden")
-    $chkLaunchToThisPC = $window.FindName("ChkLaunchToThisPC")
-    $chkClassicContextMenu = $window.FindName("ChkClassicContextMenu")
-    $chkHideWidgets = $window.FindName("ChkHideWidgets")
-    $chkHideChat = $window.FindName("ChkHideChat")
-    $chkEndTask = $window.FindName("ChkEndTask")
-    $chkAlignLeft = $window.FindName("ChkAlignLeft")
-    $chkHideOneDriveNav = $window.FindName("ChkHideOneDriveNav")
-    $chkHideGalleryNav = $window.FindName("ChkHideGalleryNav")
-    $chkClearStartPins = $window.FindName("ChkClearStartPins")
-    $chkHide3DObjects = $window.FindName("ChkHide3DObjects")
-    $chkSearchHighlights = $window.FindName("ChkSearchHighlights")
-    $chkStartRecommended = $window.FindName("ChkStartRecommended")
-    $chkCompactExplorer = $window.FindName("ChkCompactExplorer")
-    $chkMultitasking = $window.FindName("ChkMultitasking")
-    $chkSnapFlyout = $window.FindName("ChkSnapFlyout")
-
-    # Tab 4: Gaming & Performance
-    $toggleGamingPresets = $window.FindName("ToggleGamingPresets")
-    $txtToggleGamingText = $window.FindName("TxtToggleGamingText")
-    $chkGamingDVR = $window.FindName("ChkGamingDVR")
-    $chkGamingBackground = $window.FindName("ChkGamingBackground")
-    $chkGamingOptimization = $window.FindName("ChkGamingOptimization")
-    $btnGamingSelectAll = $window.FindName("BtnGamingSelectAll")
-    $btnGamingClear = $window.FindName("BtnGamingClear")
-    $btnSelectAllGaming = $window.FindName("BtnSelectAllGaming")
-    $btnDeselectAllGaming = $window.FindName("BtnDeselectAllGaming")
-    $chkGameDVR = $window.FindName("ChkGameDVR")
-    $chkDeliveryOpt = $window.FindName("ChkDeliveryOpt")
-    $chkEdgeBackground = $window.FindName("ChkEdgeBackground")
-    $chkScheduledTasks = $window.FindName("ChkScheduledTasks")
-
-    # Tab 5: System Extras
-    $toggleExtrasPresets = $window.FindName("ToggleExtrasPresets")
-    $txtToggleExtrasText = $window.FindName("TxtToggleExtrasText")
-    $chkExtrasPromos = $window.FindName("ChkExtrasPromos")
-    $chkExtrasDesktop = $window.FindName("ChkExtrasDesktop")
-    $chkExtrasAccessibility = $window.FindName("ChkExtrasAccessibility")
-    $chkExtrasPower = $window.FindName("ChkExtrasPower")
-    $btnExtrasSelectAll = $window.FindName("BtnExtrasSelectAll")
-    $btnExtrasClear = $window.FindName("BtnExtrasClear")
-    $btnSelectAllExtras = $window.FindName("BtnSelectAllExtras")
-    $btnDeselectAllExtras = $window.FindName("BtnDeselectAllExtras")
-    $chkConsumerFeatures = $window.FindName("ChkConsumerFeatures")
-    $chkLockScreenAds = $window.FindName("ChkLockScreenAds")
-    $chkMousePrecision = $window.FindName("ChkMousePrecision")
-    $chkStickyKeys = $window.FindName("ChkStickyKeys")
-    $chkStorageSense = $window.FindName("ChkStorageSense")
-    $chkSettingsHome = $window.FindName("ChkSettingsHome")
-    $chkDisableSpotlight = $window.FindName("ChkDisableSpotlight")
-    $chkEdgeAds = $window.FindName("ChkEdgeAds")
-    $chkBackgroundApps = $window.FindName("ChkBackgroundApps")
-
-    # Tab 6: AI Integration (Dedicated Suite)
-    $toggleAIPresets = $window.FindName("ToggleAIPresets")
-    $txtToggleAIText = $window.FindName("TxtToggleAIText")
-    $chkAISystem = $window.FindName("ChkAISystem")
-    $chkAIEdge = $window.FindName("ChkAIEdge")
-    $chkAIApps = $window.FindName("ChkAIApps")
-    $btnAISelectAll = $window.FindName("BtnAISelectAll")
-    $btnAIClear = $window.FindName("BtnAIClear")
-    $btnSelectAllAI = $window.FindName("BtnSelectAllAI")
-    $btnDeselectAllAI = $window.FindName("BtnDeselectAllAI")
-    $chkCopilotPolicy = $window.FindName("ChkCopilotPolicy")
-    $chkCopilotAppx = $window.FindName("ChkCopilotAppx")
-    $chkRecallAI = $window.FindName("ChkRecallAI")
-    $chkEdgeAI = $window.FindName("ChkEdgeAI")
-    $chkPaintAI = $window.FindName("ChkPaintAI")
-    $chkNotepadAI = $window.FindName("ChkNotepadAI")
-
-    # Stage 3 Safety & Dry-Run
-    $txtStage3Summary = $window.FindName("TxtStage3Summary")
-    $badgeStage3Impact = $window.FindName("BadgeStage3Impact")
-    $iconStage3Impact = $window.FindName("IconStage3Impact")
-    $txtStage3Impact = $window.FindName("TxtStage3Impact")
-    $txtStage3Scope = $window.FindName("TxtStage3Scope")
-    $txtStage3Mode = $window.FindName("TxtStage3Mode")
-    $chkCreateRestorePoint = $window.FindName("ChkCreateRestorePoint")
-    $chkRegistrySnapshot = $window.FindName("ChkRegistrySnapshot")
-    $chkRestartExplorer = $window.FindName("ChkRestartExplorer")
-    $chkDryRunStage3 = $window.FindName("ChkDryRunStage3")
-    $btnRunDryRun = $window.FindName("BtnRunDryRun")
-    $txtDryRunStatus = $window.FindName("TxtDryRunStatus")
-    $txtDryRunLog = $window.FindName("TxtDryRunLog")
-    $tabHeaderApps = $window.FindName("TabHeaderApps")
-    $txtBtnApply = $window.FindName("TxtBtnApply")
-
-    # Execution Progress
-    $txtProgressStatus = $window.FindName("TxtProgressStatus")
-    $progExecution = $window.FindName("ProgExecution")
-    $txtLiveLog = $window.FindName("TxtLiveLog")
-
-    # Summary
-    $txtStatTotal = $window.FindName("TxtStatTotal")
-    $txtStatSuccess = $window.FindName("TxtStatSuccess")
-    $txtStatSkipped = $window.FindName("TxtStatSkipped")
-    $btnRestartExplorer = $window.FindName("BtnRestartExplorer")
-    $btnOpenLog = $window.FindName("BtnOpenLog")
-    $btnOpenBackups = $window.FindName("BtnOpenBackups")
-    $btnStage5ReinstallApps = $window.FindName("BtnStage5ReinstallApps")
-    $cboRegistrySnapshots = $window.FindName("CboRegistrySnapshots")
-    $btnRefreshSnapshots = $window.FindName("BtnRefreshSnapshots")
-    $btnPreviewSnapshot = $window.FindName("BtnPreviewSnapshot")
-    $btnRestoreSelective = $window.FindName("BtnRestoreSelective")
-    $btnRestoreSnapshot = $window.FindName("BtnRestoreSnapshot")
-    $txtRestoreStatus = $window.FindName("TxtRestoreStatus")
-    $toggleSelectiveRestore = $window.FindName("ToggleSelectiveRestore")
-    $txtToggleSelectiveRestoreText = $window.FindName("TxtToggleSelectiveRestoreText")
-    $popupSelectiveRestore = $window.FindName("PopupSelectiveRestore")
-    $chkRestoreScopeApps = $window.FindName("ChkRestoreScopeApps")
-    $chkRestoreScopePrivacy = $window.FindName("ChkRestoreScopePrivacy")
-    $chkRestoreScopeShell = $window.FindName("ChkRestoreScopeShell")
-    $chkRestoreScopeGaming = $window.FindName("ChkRestoreScopeGaming")
-    $chkRestoreScopeAI = $window.FindName("ChkRestoreScopeAI")
-    $chkRestoreScopeExtras = $window.FindName("ChkRestoreScopeExtras")
-    $btnRestoreScopeTweaksOnly = $window.FindName("BtnRestoreScopeTweaksOnly")
-    $btnRestoreScopeAppsOnly = $window.FindName("BtnRestoreScopeAppsOnly")
-    $btnRestoreScopeAll = $window.FindName("BtnRestoreScopeAll")
-    $btnRestoreScopeClear = $window.FindName("BtnRestoreScopeClear")
-
-    # Save Profile & Preferences Checkboxes
-    $chkExportApps = $window.FindName("ChkExportApps")
-    $chkExportTweaks = $window.FindName("ChkExportTweaks")
-    $chkExportOptions = $window.FindName("ChkExportOptions")
-    $chkPrefRestorePoint = $window.FindName("ChkPrefRestorePoint")
-    $chkPrefCleanTempExit = $window.FindName("ChkPrefCleanTempExit")
-    $chkPrefRippleEffects = $window.FindName("ChkPrefRippleEffects")
-
-    # App Reinstall Modal
-    $modalReinstallApps = $window.FindName("ModalReinstallApps")
-    $btnCloseReinstallModal = $window.FindName("BtnCloseReinstallModal")
-    $btnCloseReinstallModalBottom = $window.FindName("BtnCloseReinstallModalBottom")
-    $chkReinstallStore = $window.FindName("ChkReinstallStore")
-    $chkReinstallCalculator = $window.FindName("ChkReinstallCalculator")
-    $chkReinstallNotepad = $window.FindName("ChkReinstallNotepad")
-    $chkReinstallPaint = $window.FindName("ChkReinstallPaint")
-    $chkReinstallPhotos = $window.FindName("ChkReinstallPhotos")
-    $chkReinstallTerminal = $window.FindName("ChkReinstallTerminal")
-    $chkReinstallDryRun = $window.FindName("ChkReinstallDryRun")
-    $btnExecuteReinstallApps = $window.FindName("BtnExecuteReinstallApps")
-    $txtReinstallLog = $window.FindName("TxtReinstallLog")
-
-    # Navigation & Promotion
-    $btnBack = $window.FindName("BtnBack")
-    $btnNext = $window.FindName("BtnNext")
-    $btnApply = $window.FindName("BtnApply")
-    $btnFinish = $window.FindName("BtnFinish")
-    $linkNhDigital = $window.FindName("LinkNhDigital")
-    $legendBottomBar = $window.FindName("LegendBottomBar")
-
-    # 5. Populate Brand & System Info
-    if (Test-Path $versionPath) {
-        $v = (Get-Content -Path $versionPath -Raw).Trim()
-        $txtVersion.Text = "v$v"
-    } else {
-        $txtVersion.Text = "v1.0.0"
-    }
-
-    # Window Icon wiring
-    $icoCandidates = @(
-        (Join-Path $logoDir "logo.ico"),
-        (Join-Path $logoDir "favicon.ico"),
-        (Join-Path $logoDir "logo.png"),
-        (Join-Path $logoDir "nhdigital-logo.png"),
-        (Join-Path $logoDir "nh-digital-logo.png")
-    )
-    foreach ($ico in $icoCandidates) {
-        if (Test-Path $ico) {
-            try {
-                $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri]$ico)
-                break
-            } catch {
-                Write-Verbose "Could not load window icon '$ico': $($_.Exception.Message)"
-            }
-        }
-    }
-
-    # Header Logo wiring (loads custom NH lion PNG logo, falling back to borderless vector lettermark)
-    $logoCandidates = @(
-        (Join-Path $logoDir "nh-lion-logo.png"),
-        (Join-Path $logoDir "nhdigital-logo.png"),
-        (Join-Path $logoDir "logo.png")
-    )
-    $foundLogo = $false
-    foreach ($candidate in $logoCandidates) {
-        if (Test-Path $candidate) {
-            try {
-                $img = [System.Windows.Media.Imaging.BitmapImage]::new()
-                $img.BeginInit()
-                $img.UriSource = [Uri]$candidate
-                $img.CreateOptions = [System.Windows.Media.Imaging.BitmapCreateOptions]::IgnoreColorProfile
-                $img.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
-                $img.EndInit()
-
-                $imgLogo.Source = $img
-                $imgLogo.Visibility = [System.Windows.Visibility]::Visible
-                $logoFallbackBox.Visibility = [System.Windows.Visibility]::Collapsed
-                $foundLogo = $true
-                break
-            } catch {
-                Write-Verbose "Could not load logo from '$candidate': $($_.Exception.Message)"
-            }
-        }
-    }
-
-    if (-not $foundLogo) {
-        $imgLogo.Visibility = [System.Windows.Visibility]::Collapsed
-        $logoFallbackBox.Visibility = [System.Windows.Visibility]::Visible
-    }
-
-    # Live PC Hardware Configuration & Platform Specs
-    try {
-        $cpuRaw = (Get-ItemProperty "HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0" -ErrorAction SilentlyContinue).ProcessorNameString
-        $cpuClean = if ($cpuRaw) { ($cpuRaw -replace '\s+', ' ').Trim() } else { "Multi-Core CPU" }
-
-        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
-        $totalRamGb = if ($os -and $os.TotalVisibleMemorySize) {
-            [math]::Round(($os.TotalVisibleMemorySize / 1024 / 1024), 0)
-        } else {
-            16
-        }
-
-        if ($txtHardwareSpecs) {
-            $bullet = [char]0x2022
-            $txtHardwareSpecs.Text = "$cpuClean $bullet ${totalRamGb} GB RAM"
-        }
-
-        $build = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue).CurrentBuild
-        $arch = if ([System.Environment]::Is64BitOperatingSystem) { "64-bit" } else { "32-bit" }
-        $osCaptionText = if ($os -and $os.Caption) { "$($os.Caption) ($arch)" } else { "Windows 11 / 10 ($arch)" }
-        if ($build) { $osCaptionText += " [Build $build]" }
-        if ($txtOsCaption) {
-            $txtOsCaption.Text = $osCaptionText
-        }
-    } catch {
-        if ($txtHardwareSpecs) { $txtHardwareSpecs.Text = "PC Hardware Detected" }
-        if ($txtOsCaption) { $txtOsCaption.Text = "Windows 11 / 10" }
-    }
-
-    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    if ($isAdmin) {
-        $txtElevationStatus.Text = "Elevated Administrator"
-        $txtElevationStatus.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#10B981")
-    } else {
-        $txtElevationStatus.Text = "Standard User (Elevation Recommended)"
-        $txtElevationStatus.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#F59E0B")
-    }
-    if ($dotElevationStatus) {
-        $dotElevationStatus.Fill = $txtElevationStatus.Foreground
-    }
-
-    # 6. Hyperlink Event Wiring
-    $linkNhDigital.Add_RequestNavigate({
-        param([object]$eventSource, [System.Windows.Navigation.RequestNavigateEventArgs]$eventArgs)
-        try {
-            Start-Process $eventArgs.Uri.AbsoluteUri
-        } catch {
-            Write-Verbose "Could not open browser: $($_.Exception.Message)"
-        }
-        $eventArgs.Handled = $true
-    })
-
-    # 7. Preset Cards Click-to-Select Wiring (Stage 1)
-    if ($cardPresetMinimal) {
-        $cardPresetMinimal.Add_MouseDown({
-            param([object]$eventSource, [System.Windows.Input.MouseButtonEventArgs]$eventArgs)
-            if ($radioPresetMinimal) { $radioPresetMinimal.IsChecked = $true }
-        })
-    }
-    if ($cardPresetDefault) {
-        $cardPresetDefault.Add_MouseDown({
-            param([object]$eventSource, [System.Windows.Input.MouseButtonEventArgs]$eventArgs)
-            if ($radioPresetDefault) { $radioPresetDefault.IsChecked = $true }
-        })
-    }
-    if ($cardPresetDeep) {
-        $cardPresetDeep.Add_MouseDown({
-            param([object]$eventSource, [System.Windows.Input.MouseButtonEventArgs]$eventArgs)
-            if ($radioPresetDeep) { $radioPresetDeep.IsChecked = $true }
-        })
-    }
-
-    # 8. State Management & Fluid Animation Engine
-    $script:CurrentStage = 1
-    $script:AppCheckboxes = [System.Collections.Generic.List[System.Windows.Controls.CheckBox]]::new()
-    $script:AppMetadata = @{}
-    $script:InstalledAppMap = $null
-
-    # Helper to smoothly reveal a target view with cubic ease slide + fade
-    $revealStage = {
-        param([System.Windows.FrameworkElement]$target)
-        if (-not $target) { return }
-        $target.Visibility = [System.Windows.Visibility]::Visible
-        $target.Opacity = 0.0
-
-        $tt = $null
-        if ($target.RenderTransform -is [System.Windows.Media.TransformGroup]) {
-            foreach ($t in $target.RenderTransform.Children) {
-                if ($t -is [System.Windows.Media.TranslateTransform]) { $tt = $t; break }
-            }
-        } elseif ($target.RenderTransform -is [System.Windows.Media.TranslateTransform]) {
-            $tt = $target.RenderTransform
-        }
-
-        if (-not $tt) {
-            $tt = [System.Windows.Media.TranslateTransform]::new()
-            $target.RenderTransform = $tt
-        }
-
-        try {
-            $duration = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(220))
-            $fadeAnim = [System.Windows.Media.Animation.DoubleAnimation]::new(0.0, 1.0, $duration)
-            $slideAnim = [System.Windows.Media.Animation.DoubleAnimation]::new(12.0, 0.0, $duration)
-            $ease = [System.Windows.Media.Animation.CubicEase]::new()
-            $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
-            $fadeAnim.EasingFunction = $ease
-            $slideAnim.EasingFunction = $ease
-
-            $target.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeAnim)
-            $tt.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $slideAnim)
-        } catch {
-            $target.Opacity = 1.0
-            Write-Verbose "Animation suppressed: $($_.Exception.Message)"
-        }
-    }
-
-    # Smooth 220ms CubicEase slide-fade animation on tab switching
-    if ($tabStage2Controls) {
-        $tabStage2Controls.Add_SelectionChanged({
-            param([object]$eventSource, [System.Windows.Controls.SelectionChangedEventArgs]$eventArgs)
-            if ($eventArgs.Source -ne $tabStage2Controls) { return }
-            $selectedItem = $tabStage2Controls.SelectedItem
-            if ($selectedItem -and $selectedItem.Content -and ($selectedItem.Content -is [System.Windows.FrameworkElement])) {
-                $content = $selectedItem.Content
-                $tt = $null
-                if ($content.RenderTransform -is [System.Windows.Media.TransformGroup]) {
-                    foreach ($t in $content.RenderTransform.Children) {
-                        if ($t -is [System.Windows.Media.TranslateTransform]) { $tt = $t; break }
-                    }
-                } elseif ($content.RenderTransform -is [System.Windows.Media.TranslateTransform]) {
-                    $tt = $content.RenderTransform
-                }
-                if (-not $tt) {
-                    $tt = [System.Windows.Media.TranslateTransform]::new()
-                    $content.RenderTransform = $tt
-                }
-                try {
-                    $duration = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(220))
-                    $fadeAnim = [System.Windows.Media.Animation.DoubleAnimation]::new(0.3, 1.0, $duration)
-                    $slideAnim = [System.Windows.Media.Animation.DoubleAnimation]::new(10.0, 0.0, $duration)
-                    $ease = [System.Windows.Media.Animation.CubicEase]::new()
-                    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
-                    $fadeAnim.EasingFunction = $ease
-                    $slideAnim.EasingFunction = $ease
-
-                    $content.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeAnim)
-                    $tt.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $slideAnim)
-                } catch {
-                    $content.Opacity = 1.0
-                }
-            }
-        })
-    }
-
-    $getSnapshotFromItem = {
-        param($item)
-        if ($null -eq $item) { return $null }
-        if ($item -is [System.Windows.Controls.ComboBoxItem]) {
-            return $item.Tag
-        }
-        return $item
-    }
-
-    # Function to update stage views
-    $refreshSnapshotsList = {
-        if ($cboRegistrySnapshots) {
-            $cboRegistrySnapshots.Items.Clear()
-            $backups = Get-DebloatBackup
-            if ($backups.Count -eq 0) {
-                $noItem = [System.Windows.Controls.ComboBoxItem]::new()
-                $noItem.Content = "No registry snapshots found"
-                $noItem.Tag = $null
-                $noItem.IsEnabled = $false
-                $noItem.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#94A3B8")
-                $null = $cboRegistrySnapshots.Items.Add($noItem)
-                $cboRegistrySnapshots.SelectedIndex = 0
-                if ($btnRestoreSnapshot) { $btnRestoreSnapshot.IsEnabled = $false }
-                if ($btnPreviewSnapshot) { $btnPreviewSnapshot.IsEnabled = $false }
-                if ($btnRestoreSelective) { $btnRestoreSelective.IsEnabled = $false }
-            } else {
-                foreach ($b in $backups) {
-                    $cboItem = [System.Windows.Controls.ComboBoxItem]::new()
-                    $cboItem.Content = "$($b.LastModified) - $($b.FileName) ($($b.SizeKb) KB)"
-                    $cboItem.Tag = $b
-                    $null = $cboRegistrySnapshots.Items.Add($cboItem)
-                }
-                $cboRegistrySnapshots.SelectedIndex = 0
-                if ($btnRestoreSnapshot) { $btnRestoreSnapshot.IsEnabled = $true }
-                if ($btnPreviewSnapshot) { $btnPreviewSnapshot.IsEnabled = $true }
-                if ($btnRestoreSelective) { $btnRestoreSelective.IsEnabled = $true }
-            }
-        }
-    }
-
-    $script:CameFromRestoreShortcut = $false
-
-    $updateStageView = {
-        param([int]$stage)
-        $script:CurrentStage = $stage
-        if ($stage -ne 5) {
-            $script:CameFromRestoreShortcut = $false
-        }
-
-        # Hide all stages
-        $viewStage1.Visibility = [System.Windows.Visibility]::Collapsed
-        $viewStage2.Visibility = [System.Windows.Visibility]::Collapsed
-        $viewStage3.Visibility = [System.Windows.Visibility]::Collapsed
-        $viewStage4.Visibility = [System.Windows.Visibility]::Collapsed
-        $viewStage5.Visibility = [System.Windows.Visibility]::Collapsed
-
-        # Stepper highlights & Material Pill state synchronization
-        $stepColorActive = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#0EA5E9")
-        $stepColorInactive = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#64748B")
-        $stepColorDone = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#94A3B8")
-
-        $brushActivePillBg = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#1A2234")
-        $brushActiveBorder = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#0EA5E9")
-        $brushDonePillBg   = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#131926")
-        $brushDoneBorder   = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#10B981")
-        $brushIdlePillBg   = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#0B0F17")
-        $brushIdleBorder   = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#232D42")
-
-        $brushActiveBadge  = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#0EA5E9")
-        $brushIdleBadge    = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#222C42")
-
-        $pills = @($pillStage1, $pillStage2, $pillStage3, $pillStage4, $pillStage5)
-        $badges = @($badgeStep1, $badgeStep2, $badgeStep3, $badgeStep4, $badgeStep5)
-        $checks = @($checkStep1, $checkStep2, $checkStep3, $checkStep4, $checkStep5)
-        $stepTags = @($stepTag1, $stepTag2, $stepTag3, $stepTag4, $stepTag5)
-
-        for ($i = 0; $i -lt 5; $i++) {
-            $stepNum = $i + 1
-            $pill = $pills[$i]
-            $badge = $badges[$i]
-            $chk = $checks[$i]
-            $tag = $stepTags[$i]
-
-            if ($stepNum -lt $stage) {
-                # Completed
-                if ($pill) { $pill.Background = $brushDonePillBg; $pill.BorderBrush = $brushDoneBorder }
-                if ($badge) { $badge.Visibility = [System.Windows.Visibility]::Collapsed }
-                if ($chk) { $chk.Visibility = [System.Windows.Visibility]::Visible }
-                if ($tag) { $tag.Foreground = $stepColorDone; $tag.FontWeight = [System.Windows.FontWeights]::Normal }
-            } elseif ($stepNum -eq $stage) {
-                # Active
-                if ($pill) { $pill.Background = $brushActivePillBg; $pill.BorderBrush = $brushActiveBorder }
-                if ($badge) { $badge.Background = $brushActiveBadge; $badge.Visibility = [System.Windows.Visibility]::Visible }
-                if ($chk) { $chk.Visibility = [System.Windows.Visibility]::Collapsed }
-                if ($tag) { $tag.Foreground = $stepColorActive; $tag.FontWeight = [System.Windows.FontWeights]::Bold }
-            } else {
-                # Upcoming
-                if ($pill) { $pill.Background = $brushIdlePillBg; $pill.BorderBrush = $brushIdleBorder }
-                if ($badge) { $badge.Background = $brushIdleBadge; $badge.Visibility = [System.Windows.Visibility]::Visible }
-                if ($chk) { $chk.Visibility = [System.Windows.Visibility]::Collapsed }
-                if ($tag) { $tag.Foreground = $stepColorInactive; $tag.FontWeight = [System.Windows.FontWeights]::Normal }
-            }
-        }
-
-        # Configure visible stage and buttons
-        switch ($stage) {
-            1 {
-                & $revealStage $viewStage1
-                $btnBack.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnNext.Visibility = [System.Windows.Visibility]::Visible
-                $btnApply.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnFinish.Visibility = [System.Windows.Visibility]::Collapsed
-            }
-            2 {
-                & $revealStage $viewStage2
-                $btnBack.Visibility = [System.Windows.Visibility]::Visible
-                $btnNext.Visibility = [System.Windows.Visibility]::Visible
-                $btnApply.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnFinish.Visibility = [System.Windows.Visibility]::Collapsed
-                & $updateLiveImpactSummary
-            }
-            3 {
-                & $revealStage $viewStage3
-                $btnBack.Visibility = [System.Windows.Visibility]::Visible
-                $btnNext.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnApply.Visibility = [System.Windows.Visibility]::Visible
-                $btnFinish.Visibility = [System.Windows.Visibility]::Collapsed
-
-                $activeScopeText = if ($radioScopeDefaultUser -and $radioScopeDefaultUser.IsChecked) {
-                    "Default User / Sysprep"
-                } elseif ($radioScopeCurrentUser -and $radioScopeCurrentUser.IsChecked) {
-                    "Current User Only"
-                } else {
-                    "All Users (Recommended)"
-                }
-                if ($txtStage3Scope) { $txtStage3Scope.Text = $activeScopeText }
-
-                $isDry = [bool]($script:GlobalDryRun -or ($chkDryRunStage3 -and $chkDryRunStage3.IsChecked))
-                if ($chkDryRunStage3) { $chkDryRunStage3.IsChecked = $isDry }
-                if ($txtStage3Mode) {
-                    $modeColor = if ($isDry) { "#F59E0B" } else { "#10B981" }
-                    $txtStage3Mode.Text = if ($isDry) { "Dry-Run Simulation (WhatIf)" } else { "Live System Optimization" }
-                    $txtStage3Mode.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($modeColor)
-                }
-                & $updateLiveImpactSummary
-                if ($buildDryRunPreview) { & $buildDryRunPreview }
-            }
-            4 {
-                & $revealStage $viewStage4
-                $btnBack.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnNext.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnApply.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnFinish.Visibility = [System.Windows.Visibility]::Collapsed
-            }
-            5 {
-                & $revealStage $viewStage5
-                $stepTag5.Foreground = $stepColorActive; $stepTag5.FontWeight = [System.Windows.FontWeights]::Bold
-                if ($script:CameFromRestoreShortcut) {
-                    $btnBack.Visibility = [System.Windows.Visibility]::Visible
-                } else {
-                    $btnBack.Visibility = [System.Windows.Visibility]::Collapsed
-                }
-                $btnNext.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnApply.Visibility = [System.Windows.Visibility]::Collapsed
-                $btnFinish.Visibility = [System.Windows.Visibility]::Visible
-                & $refreshSnapshotsList
-            }
-        }
-
-        if ($legendBottomBar) {
-            $legendBottomBar.Visibility = if ($stage -eq 2) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
-        }
-    }
-
-    # 9. Dynamic Selection Counters & Live Safety/Impact Evaluator
-    $script:IsUpdatingAppBatch = $false
-    $updateLiveImpactSummary = {
-        if ($script:IsUpdatingAppBatch) { return }
-
-        # 1. Count selected and visible apps
-        $visibleCount = 0
-        $selectedAppCount = 0
-        foreach ($cb in $script:AppCheckboxes) {
-            if ($cb.Visibility -eq [System.Windows.Visibility]::Visible) {
-                $visibleCount++
-                if ($cb.IsChecked) { $selectedAppCount++ }
-            }
-        }
-
-        if ($txtAppsSummary) {
-            $txtAppsSummary.Text = "Showing $visibleCount apps ($selectedAppCount selected for removal)"
-        }
-        if ($txtTabAppsCount) {
-            $txtTabAppsCount.Text = "$selectedAppCount"
-        }
-
-        # 2. Count per-tab tweak selections
-        $privChecked = 0
-        @($chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp) |
-            ForEach-Object { if ($_ -and $_.IsChecked) { $privChecked++ } }
-        if ($txtTabPrivacyCount) { $txtTabPrivacyCount.Text = "$privChecked/5" }
-
-        $shellChecked = 0
-        @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) |
-            ForEach-Object { if ($_ -and $_.IsChecked) { $shellChecked++ } }
-        if ($txtTabShellCount) { $txtTabShellCount.Text = "$shellChecked/17" }
-
-        $gamingChecked = 0
-        @($chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks) |
-            ForEach-Object { if ($_ -and $_.IsChecked) { $gamingChecked++ } }
-        if ($txtTabGamingCount) { $txtTabGamingCount.Text = "$gamingChecked/4" }
-
-        $extrasChecked = 0
-        $extrasAll = @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps)
-        $extrasAll | ForEach-Object { if ($_ -and $_.IsChecked) { $extrasChecked++ } }
-        if ($txtTabExtrasCount) { $txtTabExtrasCount.Text = "$extrasChecked/$($extrasAll.Count)" }
-
-        $aiChecked = 0
-        @($chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI) |
-            ForEach-Object { if ($_ -and $_.IsChecked) { $aiChecked++ } }
-        if ($txtTabAICount) { $txtTabAICount.Text = "$aiChecked/6" }
-
-        # 3. Build TweakFlags hashtable for evaluation
-        $tweakFlags = @{
-            Telemetry           = [bool]($chkTelemetry -and $chkTelemetry.IsChecked)
-            BingSearch          = [bool]($chkBingSearch -and $chkBingSearch.IsChecked)
-            AdvertisingId       = [bool]($chkAdvertisingId -and $chkAdvertisingId.IsChecked)
-            ActivityHistory     = [bool]($chkActivityHistory -and $chkActivityHistory.IsChecked)
-            TailoredExp         = [bool]($chkTailoredExp -and $chkTailoredExp.IsChecked)
-            ShowExt             = [bool]($chkShowExt -and $chkShowExt.IsChecked)
-            ShowHidden          = [bool]($chkShowHidden -and $chkShowHidden.IsChecked)
-            ExplorerThisPC      = [bool]($chkLaunchToThisPC -and $chkLaunchToThisPC.IsChecked)
-            LaunchToThisPC      = [bool]($chkLaunchToThisPC -and $chkLaunchToThisPC.IsChecked)
-            ClassicContextMenu  = [bool]($chkClassicContextMenu -and $chkClassicContextMenu.IsChecked)
-            HideWidgets         = [bool]($chkHideWidgets -and $chkHideWidgets.IsChecked)
-            HideChat            = [bool]($chkHideChat -and $chkHideChat.IsChecked)
-            EndTask             = [bool]($chkEndTask -and $chkEndTask.IsChecked)
-            AlignLeft           = [bool]($chkAlignLeft -and $chkAlignLeft.IsChecked)
-            HideOneDriveNav     = [bool]($chkHideOneDriveNav -and $chkHideOneDriveNav.IsChecked)
-            HideGalleryNav      = [bool]($chkHideGalleryNav -and $chkHideGalleryNav.IsChecked)
-            ClearStartPins      = [bool]($chkClearStartPins -and $chkClearStartPins.IsChecked)
-            Hide3DObjects       = [bool]($chkHide3DObjects -and $chkHide3DObjects.IsChecked)
-            SearchHighlights    = [bool]($chkSearchHighlights -and $chkSearchHighlights.IsChecked)
-            StartRecommended    = [bool]($chkStartRecommended -and $chkStartRecommended.IsChecked)
-            CompactExplorer     = [bool]($chkCompactExplorer -and $chkCompactExplorer.IsChecked)
-            Multitasking        = [bool]($chkMultitasking -and $chkMultitasking.IsChecked)
-            SnapFlyout          = [bool]($chkSnapFlyout -and $chkSnapFlyout.IsChecked)
-            GameDVR             = [bool]($chkGameDVR -and $chkGameDVR.IsChecked)
-            DeliveryOpt         = [bool]($chkDeliveryOpt -and $chkDeliveryOpt.IsChecked)
-            EdgeBackground      = [bool]($chkEdgeBackground -and $chkEdgeBackground.IsChecked)
-            ScheduledTasks      = [bool]($chkScheduledTasks -and $chkScheduledTasks.IsChecked)
-            ConsumerFeatures    = [bool]($chkConsumerFeatures -and $chkConsumerFeatures.IsChecked)
-            LockScreenAds       = [bool]($chkLockScreenAds -and $chkLockScreenAds.IsChecked)
-            MousePrecision      = [bool]($chkMousePrecision -and $chkMousePrecision.IsChecked)
-            StickyKeys          = [bool]($chkStickyKeys -and $chkStickyKeys.IsChecked)
-            StorageSense        = [bool]($chkStorageSense -and $chkStorageSense.IsChecked)
-            SettingsHome        = [bool]($chkSettingsHome -and $chkSettingsHome.IsChecked)
-            DisableSpotlight    = [bool]($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked)
-            EdgeAds             = [bool]($chkEdgeAds -and $chkEdgeAds.IsChecked)
-            BackgroundApps      = [bool]($chkBackgroundApps -and $chkBackgroundApps.IsChecked)
-            CopilotPolicy       = [bool]($chkCopilotPolicy -and $chkCopilotPolicy.IsChecked)
-            CopilotAppx         = [bool]($chkCopilotAppx -and $chkCopilotAppx.IsChecked)
-            RecallAI            = [bool]($chkRecallAI -and $chkRecallAI.IsChecked)
-            EdgeAI              = [bool]($chkEdgeAI -and $chkEdgeAI.IsChecked)
-            PaintAI             = [bool]($chkPaintAI -and $chkPaintAI.IsChecked)
-            NotepadAI           = [bool]($chkNotepadAI -and $chkNotepadAI.IsChecked)
-        }
-
-        # 4. Compute Safety & Impact via pure engine function
-        $impact = Get-DebloatSafetyImpact -AppCount $selectedAppCount -TweakFlags $tweakFlags
-
-        # 5. Update UI Controls
-        if ($txtGlobalSelectionSummary) {
-            $bullet = [char]0x2022
-            $txtGlobalSelectionSummary.Text = "$selectedAppCount Apps $bullet $($impact.TweakCount) Tweaks selected"
-        }
-
-        $brushConv = [System.Windows.Media.BrushConverter]::new()
-        $bgBrush = $brushConv.ConvertFromString($impact.BgColor)
-        $borderBrush = $brushConv.ConvertFromString($impact.BorderColor)
-        $fgBrush = $brushConv.ConvertFromString($impact.FgColor)
-
-        if ($badgeLiveImpact) {
-            $badgeLiveImpact.Background = $bgBrush
-            $badgeLiveImpact.BorderBrush = $borderBrush
-        }
-        if ($txtLiveImpact) {
-            $txtLiveImpact.Text = $impact.BadgeText
-            $txtLiveImpact.Foreground = $fgBrush
-        }
-        if ($iconLiveImpact) {
-            $iconLiveImpact.Data = $window.Resources[$impact.IconKey]
-            $iconLiveImpact.Fill = $fgBrush
-        }
-
-        # Stage 3 Updates
-        if ($txtStage3Summary) {
-            $bullet = [char]0x2022
-            $txtStage3Summary.Text = "$selectedAppCount Apps & Bloatware $bullet $($impact.TweakCount) System Tweaks Queued ($($impact.TotalCount) Operations)"
-        }
-        if ($badgeStage3Impact) {
-            $badgeStage3Impact.Background = $bgBrush
-            $badgeStage3Impact.BorderBrush = $borderBrush
-        }
-        if ($txtStage3Impact) {
-            $txtStage3Impact.Text = "SAFETY RATING: $($impact.BadgeText)"
-            $txtStage3Impact.Foreground = $fgBrush
-        }
-        if ($iconStage3Impact) {
-            $iconStage3Impact.Data = $window.Resources[$impact.IconKey]
-            $iconStage3Impact.Fill = $fgBrush
-        }
-    }
-
-    # 10. Dynamic App Search & Installed Filter Engine
-    $filterApps = {
-        $filter = if ($txtAppFilter) { $txtAppFilter.Text.Trim().ToLower() } else { "" }
-        $onlyInst = if ($chkOnlyInstalled) { [bool]$chkOnlyInstalled.IsChecked } else { $false }
-
-        foreach ($cb in $script:AppCheckboxes) {
-            $meta = $script:AppMetadata[$cb]
-            if (-not $meta) { continue }
-
-            $matchesText = [string]::IsNullOrWhiteSpace($filter) -or
-                ($meta.AppId.ToLower().Contains($filter)) -or
-                ($meta.DisplayName.ToLower().Contains($filter))
-
-            $matchesInstalled = (-not $onlyInst) -or ($meta.IsInstalled -eq $true)
-
-            if ($matchesText -and $matchesInstalled) {
-                $cb.Visibility = [System.Windows.Visibility]::Visible
-            } else {
-                $cb.Visibility = [System.Windows.Visibility]::Collapsed
-            }
-        }
-
-        & $updateLiveImpactSummary
-    }
-
-    # 11. Multi-Category Aggregation Engine for Bloatware Apps
-    $populateApps = {
-        $script:IsUpdatingAppBatch = $true
-        try {
-            # 1. Scan and cache installed packages once per session (excluding core system frameworks)
-            if ($null -eq $script:InstalledAppMap) {
-                try {
-                    $scanned = Get-InstalledDebloatApp -PresetsPath $presetsPath -ExcludeCoreFrameworks
-                    $script:InstalledAppMap = @{}
-                    foreach ($item in $scanned) {
-                        if ($item.AppId) {
-                            $script:InstalledAppMap[$item.AppId.ToLower()] = $item
-                        }
-                    }
-                } catch {
-                    Write-Verbose "Could not scan installed packages: $($_.Exception.Message)"
-                    $script:InstalledAppMap = @{}
-                }
-            }
-
-            # 2. Multi-category selection aggregation
-            $appMap = @{}
-            $selectedCatNames = [System.Collections.Generic.List[string]]::new()
-            $curatedRecommendedIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-            foreach ($recItem in (Get-DebloatPreset -PresetName "Default" -PresetsPath $presetsPath)) {
-                if ($recItem.AppId) { [void]$curatedRecommendedIds.Add([string]$recItem.AppId) }
-            }
-
-            if ($chkCatRecommended -and $chkCatRecommended.IsChecked) {
-                $selectedCatNames.Add("Recommended")
-                $recList = Get-DebloatPreset -PresetName "Default" -PresetsPath $presetsPath
-                foreach ($a in $recList) { $appMap[$a.AppId] = $a }
-            }
-            if ($chkCatMinimal -and $chkCatMinimal.IsChecked) {
-                $selectedCatNames.Add("Minimal")
-                $minList = Get-DebloatPreset -PresetName "Minimal" -PresetsPath $presetsPath
-                foreach ($a in $minList) { $appMap[$a.AppId] = $a }
-            }
-            if ($chkCatDeep -and $chkCatDeep.IsChecked) {
-                $selectedCatNames.Add("Deep")
-                $deepList = Get-DebloatPreset -PresetName "Deep" -PresetsPath $presetsPath
-                foreach ($a in $deepList) { $appMap[$a.AppId] = $a }
-            }
-            if ($chkCatOem -and $chkCatOem.IsChecked) {
-                $selectedCatNames.Add("OEM")
-                $deepList = Get-DebloatPreset -PresetName "Deep" -PresetsPath $presetsPath
-                foreach ($a in ($deepList | Where-Object { -not ($_.AppId -like "Microsoft.*") })) {
-                    $appMap[$a.AppId] = $a
-                }
-            }
-            if ($chkCatXbox -and $chkCatXbox.IsChecked) {
-                $selectedCatNames.Add("Xbox")
-                $deepList = Get-DebloatPreset -PresetName "Deep" -PresetsPath $presetsPath
-                foreach ($a in ($deepList | Where-Object { $_.AppId -like "*Xbox*" -or $_.AppId -like "*Gaming*" -or $_.AppId -like "*GameOverlay*" })) {
-                    $appMap[$a.AppId] = $a
-                }
-            }
-            if ($chkCatMedia -and $chkCatMedia.IsChecked) {
-                $selectedCatNames.Add("Media")
-                $deepList = Get-DebloatPreset -PresetName "Deep" -PresetsPath $presetsPath
-                foreach ($a in ($deepList | Where-Object {
-                    $_.AppId -like "*BingNews*" -or $_.AppId -like "*BingWeather*" -or $_.AppId -like "*BingSports*" -or
-                    $_.AppId -like "*BingFinance*" -or $_.AppId -like "*Zune*" -or $_.AppId -like "*Clipchamp*" -or $_.AppId -like "*Photos*"
-                })) {
-                    $appMap[$a.AppId] = $a
-                }
-            }
-
-            # Merge live installed/provisioned non-system apps not already in curated catalog (default unchecked)
-            foreach ($instItem in $script:InstalledAppMap.Values) {
-                if (-not $instItem -or $instItem.IsProtected -or $instItem.IsCoreFramework) { continue }
-                if (-not $appMap.ContainsKey($instItem.AppId)) {
-                    $appMap[$instItem.AppId] = [PSCustomObject]@{
-                        AppId            = $instItem.AppId
-                        Aliases          = @($instItem.AppId)
-                        DisplayName      = $instItem.AppId
-                        Recommendation   = "Optional"
-                        RemovalMethod    = "Appx"
-                        IsLiveDiscovered = $true
-                    }
-                }
-            }
-
-            # Update Toggle Header text
-            $catHeader = if ($selectedCatNames.Count -eq 0) {
-                "Categories: None Selected (0 Apps)"
-            } elseif ($selectedCatNames.Count -eq 6) {
-                "Categories: All Selected ($($appMap.Count) Apps)"
-            } else {
-                "Categories: $($selectedCatNames -join ', ') ($($appMap.Count) Apps)"
-            }
-
-            if ($txtToggleAppCategoriesText) {
-                $txtToggleAppCategoriesText.Text = $catHeader
-            } elseif ($toggleAppCategories) {
-                $chevron = [char]0x25BC
-                $toggleAppCategories.Content = "$catHeader $chevron"
-            }
-
-            $listAppsContainer.Items.Clear()
-            $script:AppCheckboxes.Clear()
-            $script:AppMetadata.Clear()
-
-            $friendlyCatalog = @{
-                "Clipchamp.Clipchamp"                    = @{ Name = "Clipchamp Video Editor"; Desc = "Web-based video editor and recorder" }
-                "Microsoft.549981C3F5F10"                = @{ Name = "Cortana"; Desc = "Legacy voice assistant" }
-                "Microsoft.BingNews"                     = @{ Name = "Microsoft News"; Desc = "MSN news headlines and live feeds" }
-                "Microsoft.BingWeather"                  = @{ Name = "MSN Weather"; Desc = "Weather forecast and radar" }
-                "Microsoft.BingFinance"                  = @{ Name = "MSN Money"; Desc = "Financial tracking and market news" }
-                "Microsoft.BingSports"                   = @{ Name = "MSN Sports"; Desc = "Live sporting scores and updates" }
-                "Microsoft.GetHelp"                      = @{ Name = "Get Help"; Desc = "Windows troubleshooter and help hub" }
-                "Microsoft.Getstarted"                   = @{ Name = "Tips"; Desc = "Windows feature walkthroughs and tips" }
-                "Microsoft.MicrosoftOfficeHub"           = @{ Name = "Microsoft 365 (Office)"; Desc = "Office cloud dashboard shortcut" }
-                "Microsoft.MicrosoftSolitaireCollection" = @{ Name = "Solitaire Collection"; Desc = "Card games with sponsored ads" }
-                "Microsoft.People"                       = @{ Name = "People"; Desc = "Windows contacts address book" }
-                "Microsoft.Todos"                        = @{ Name = "Microsoft To Do"; Desc = "Task manager and checklist planner" }
-                "Microsoft.WindowsFeedbackHub"           = @{ Name = "Feedback Hub"; Desc = "Feedback telemetry submission portal" }
-                "Microsoft.WindowsMaps"                  = @{ Name = "Windows Maps"; Desc = "Offline maps and navigation" }
-                "Microsoft.YourPhone"                    = @{ Name = "Phone Link"; Desc = "Phone sync and SMS mirroring" }
-                "Microsoft.ZuneMusic"                    = @{ Name = "Media Player Legacy (Groove)"; Desc = "Legacy audio playback client" }
-                "Microsoft.ZuneVideo"                    = @{ Name = "Movies & TV"; Desc = "Video playback and rentals hub" }
-                "Microsoft.SkypeApp"                     = @{ Name = "Skype"; Desc = "Video calls and messaging" }
-                "Microsoft.PowerAutomateDesktop"         = @{ Name = "Power Automate"; Desc = "Robotic desktop workflow automation" }
-                "Microsoft.MicrosoftStickyNotes"         = @{ Name = "Sticky Notes"; Desc = "Desktop quick sticky notes utility" }
-                "Microsoft.OutlookForWindows"            = @{ Name = "Outlook for Windows"; Desc = "Web-wrapper email client" }
-                "Microsoft.GamingApp"                    = @{ Name = "Xbox App"; Desc = "Xbox PC gaming hub" }
-                "Microsoft.XboxGamingOverlay"            = @{ Name = "Xbox Game Bar"; Desc = "In-game overlay widget" }
-                "Microsoft.XboxSpeechToTextOverlay"      = @{ Name = "Xbox Speech Overlay"; Desc = "Voice-to-text gaming transcriptions" }
-                "Microsoft.XboxIdentityProvider"         = @{ Name = "Xbox Identity Provider"; Desc = "Xbox Live authentication provider" }
-                "Microsoft.MixedReality.Portal"          = @{ Name = "Mixed Reality Portal"; Desc = "VR and holographic environment launcher" }
-                "Microsoft.WindowsSoundRecorder"         = @{ Name = "Sound Recorder"; Desc = "Audio capture utility" }
-                "Microsoft.WindowsAlarms"                = @{ Name = "Clock & Alarms"; Desc = "Timers, stopwatches and alarms" }
-                "Microsoft.WindowsCalculator"            = @{ Name = "Calculator"; Desc = "Standard system math calculator" }
-                "Microsoft.WindowsCamera"                = @{ Name = "Camera"; Desc = "Webcam and video recording utility" }
-                "Microsoft.Copilot"                      = @{ Name = "Microsoft Copilot"; Desc = "AI assistant app and taskbar integration" }
-                "Microsoft.OneDrive"                     = @{ Name = "Microsoft OneDrive"; Desc = "Cloud storage sync and background client (Win32 + AppX)" }
-                "Microsoft.Edge.GameAssist"              = @{ Name = "Microsoft Edge Game Assist"; Desc = "In-game browser overlay stub" }
-                "MicrosoftWindows.CrossDevice"           = @{ Name = "Cross-Device Experience Host"; Desc = "Cross-device phone/PC sync background host" }
-                "Microsoft.BingSearch"                   = @{ Name = "Bing Search"; Desc = "Windows Search web integration provider" }
-                "Microsoft.Windows.DevHome"              = @{ Name = "Dev Home"; Desc = "Developer dashboard and widget host" }
-                "MicrosoftCorporationII.MicrosoftFamily" = @{ Name = "Microsoft Family"; Desc = "Family safety and parental monitoring app" }
-                "MicrosoftCorporationII.QuickAssist"     = @{ Name = "Quick Assist"; Desc = "Remote screen sharing support utility" }
-                "MSTeams"                                = @{ Name = "Microsoft Teams"; Desc = "Work/personal chat and video meetings client" }
-                "MicrosoftTeams"                         = @{ Name = "Microsoft Teams (Legacy)"; Desc = "Consumer Teams chat client" }
-                "5319275A.WhatsAppDesktop"               = @{ Name = "WhatsApp Desktop"; Desc = "Promoted messaging stub" }
-                "Facebook.InstagramBeta"                 = @{ Name = "Instagram"; Desc = "Promoted social media stub" }
-                "7EE7776C.LinkedInforWindows"            = @{ Name = "LinkedIn"; Desc = "Promoted professional network stub" }
-            }
-
-            foreach ($app in $appMap.Values) {
-                $isInst = $script:InstalledAppMap.ContainsKey($app.AppId.ToLower())
-                if (-not $isInst -and $app.PSObject.Properties["Aliases"] -and $app.Aliases) {
-                    foreach ($al in $app.Aliases) {
-                        if ($script:InstalledAppMap.ContainsKey(([string]$al).ToLower())) {
-                            $isInst = $true
-                            break
-                        }
-                    }
-                }
-
-                $isProtected = Test-IsProtectedApp -AppId $app.AppId -PresetsPath $presetsPath
-                if ($isProtected) {
-                    continue # Exclude protected essential apps completely from bloatware list
-                }
-
-                $safetyTier = "Optional"
-                $dotColor = "#F59E0B"
-                $badgeBg = "#451A03"
-                $badgeFg = "#F59E0B"
-
-                $isLive = [bool]($app.PSObject.Properties["IsLiveDiscovered"] -and $app.IsLiveDiscovered)
-                if (-not $isLive -and $curatedRecommendedIds.Contains($app.AppId) -and $app.AppId -notmatch "Xbox|Gaming|Zune|Media|Solitaire|Weather|News|Bing|Maps|People|Mail|Office|OneNote|Skype|Clipchamp|Copilot|OneDrive") {
-                    $safetyTier = "Recommended"
-                    $dotColor = "#10B981"
-                    $badgeBg = "#064E3B"
-                    $badgeFg = "#10B981"
-                }
-
-                $cleanName = $app.DisplayName
-                $cleanDesc = $app.AppId
-                if ($friendlyCatalog.ContainsKey($app.AppId)) {
-                    $cleanName = $friendlyCatalog[$app.AppId].Name
-                    $cleanDesc = $friendlyCatalog[$app.AppId].Desc
-                } else {
-                    $cleanName = Format-AppDisplayName -PackageName $cleanName
-                }
-
-                $cb = [System.Windows.Controls.CheckBox]::new()
-                if ($window.Resources.Contains("ModernCheckBox")) {
-                    $cb.Style = $window.Resources["ModernCheckBox"]
-                }
-                $cb.Tag = $app.AppId
-                $isUncheckedByDefault = (
-                    ($app.PSObject.Properties["IsLiveDiscovered"] -and $app.IsLiveDiscovered) -or
-                    $app.AppId -eq "Microsoft.Copilot" -or
-                    $app.AppId -eq "Microsoft.OneDrive" -or
-                    $app.AppId -eq "Microsoft.OutlookForWindows" -or
-                    $app.AppId -eq "MSTeams" -or
-                    $app.AppId -eq "MicrosoftTeams" -or
-                    $app.AppId -eq "Microsoft.YourPhone" -or
-                    $app.AppId -eq "MicrosoftCorporationII.QuickAssist" -or
-                    $app.AppId -eq "Microsoft.GamingApp" -or
-                    $app.AppId -like "*Copilot*" -or
-                    $app.AppId -like "*OneDrive*" -or
-                    $app.AppId -like "*Xbox*"
-                )
-                $cb.IsChecked = if ($isUncheckedByDefault) { $false } else { $true }
-                $cb.Margin = [System.Windows.Thickness]::new(4, 3, 4, 3)
-
-                $sp = [System.Windows.Controls.StackPanel]::new()
-                $sp.Orientation = [System.Windows.Controls.Orientation]::Horizontal
-                $sp.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-
-                $dotShape = [System.Windows.Shapes.Ellipse]::new()
-                $dotShape.Width = 8
-                $dotShape.Height = 8
-                $dotShape.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString($dotColor)
-                $dotShape.Margin = [System.Windows.Thickness]::new(0, 0, 6, 0)
-                $dotShape.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-                $sp.Children.Add($dotShape) | Out-Null
-
-                $badge = [System.Windows.Controls.Border]::new()
-                $badge.CornerRadius = [System.Windows.CornerRadius]::new(3)
-                $badge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg)
-                $badge.Padding = [System.Windows.Thickness]::new(5, 1, 5, 1)
-                $badge.Margin = [System.Windows.Thickness]::new(0, 0, 8, 0)
-                $badge.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-                $badgeTxt = [System.Windows.Controls.TextBlock]::new()
-                $badgeTxt.Text = $safetyTier
-                $badgeTxt.FontSize = 10
-                $badgeTxt.FontWeight = [System.Windows.FontWeights]::Bold
-                $badgeTxt.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeFg)
-                $badge.Child = $badgeTxt
-                $sp.Children.Add($badge) | Out-Null
-
-                $txtTitle = [System.Windows.Controls.TextBlock]::new()
-                $txtTitle.Text = $cleanName
-                $txtTitle.FontFamily = [System.Windows.Media.FontFamily]::new("Segoe UI")
-                $txtTitle.FontWeight = [System.Windows.FontWeights]::SemiBold
-                $txtTitle.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#F8FAFC")
-                $txtTitle.FontSize = 12.5
-                $txtTitle.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-                $sp.Children.Add($txtTitle) | Out-Null
-
-                $txtDesc = [System.Windows.Controls.TextBlock]::new()
-                $txtDesc.Text = " - $cleanDesc"
-                $txtDesc.FontFamily = [System.Windows.Media.FontFamily]::new("Segoe UI")
-                $txtDesc.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#CBD5E1")
-                $txtDesc.FontSize = 11.5
-                $txtDesc.Margin = [System.Windows.Thickness]::new(4, 0, 0, 0)
-                $txtDesc.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-                $sp.Children.Add($txtDesc) | Out-Null
-
-                $pkgBadge = [System.Windows.Controls.Border]::new()
-                $pkgBadge.CornerRadius = [System.Windows.CornerRadius]::new(4)
-                $pkgBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#1E293B")
-                $pkgBadge.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#334155")
-                $pkgBadge.BorderThickness = [System.Windows.Thickness]::new(1)
-                $pkgBadge.Padding = [System.Windows.Thickness]::new(6, 1, 6, 1)
-                $pkgBadge.Margin = [System.Windows.Thickness]::new(8, 0, 0, 0)
-                $pkgBadge.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-                $pkgTxt = [System.Windows.Controls.TextBlock]::new()
-                $pkgTxt.Text = $app.AppId
-                $pkgTxt.FontFamily = [System.Windows.Media.FontFamily]::new("Segoe UI")
-                $pkgTxt.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#94A3B8")
-                $pkgTxt.FontSize = 9.5
-                $pkgBadge.Child = $pkgTxt
-                $sp.Children.Add($pkgBadge) | Out-Null
-
-                if ($isInst) {
-                    $instBadge = [System.Windows.Controls.Border]::new()
-                    $instBadge.CornerRadius = [System.Windows.CornerRadius]::new(4)
-                    $instBadge.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#0284C7")
-                    $instBadge.Padding = [System.Windows.Thickness]::new(6, 1, 6, 1)
-                    $instBadge.Margin = [System.Windows.Thickness]::new(8, 0, 0, 0)
-                    $instBadge.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-                    $instTxt = [System.Windows.Controls.TextBlock]::new()
-                    $instTxt.Text = "INSTALLED"
-                    $instTxt.FontFamily = [System.Windows.Media.FontFamily]::new("Segoe UI")
-                    $instTxt.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#FFFFFF")
-                    $instTxt.FontSize = 9.5
-                    $instTxt.FontWeight = [System.Windows.FontWeights]::Bold
-                    $instBadge.Child = $instTxt
-                    $sp.Children.Add($instBadge) | Out-Null
-                }
-
-                $cb.Content = $sp
-
-                $script:AppMetadata[$cb] = @{
-                    AppId       = $app.AppId
-                    DisplayName = $app.DisplayName
-                    IsInstalled = $isInst
-                    SafetyTier  = $safetyTier
-                }
-
-                $cb.Add_Checked({
-                    param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-                    if (-not $script:IsUpdatingAppBatch) { & $updateLiveImpactSummary }
-                })
-                $cb.Add_Unchecked({
-                    param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-                    if (-not $script:IsUpdatingAppBatch) { & $updateLiveImpactSummary }
-                })
-
-                $script:AppCheckboxes.Add($cb)
-                $listAppsContainer.Items.Add($cb) | Out-Null
-            }
-        }
-        finally {
-            $script:IsUpdatingAppBatch = $false
-            & $filterApps
-            & $updateLiveImpactSummary
-        }
-    }
-
-    # Tab 1: Category Checkboxes Wiring
-    $catCheckboxes = @($chkCatRecommended, $chkCatMinimal, $chkCatDeep, $chkCatOem, $chkCatXbox, $chkCatMedia)
-    foreach ($chk in $catCheckboxes) {
-        if ($chk) {
-            $chk.Add_Click({
-                param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-                & $populateApps
-            })
-        }
-    }
-
-    if ($btnCatSelectAll) {
-        $btnCatSelectAll.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            foreach ($chk in $catCheckboxes) { if ($chk) { $chk.IsChecked = $true } }
-            & $populateApps
-        })
-    }
-
-    if ($btnCatClear) {
-        $btnCatClear.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            foreach ($chk in $catCheckboxes) { if ($chk) { $chk.IsChecked = $false } }
-            & $populateApps
-        })
-    }
-
-    # App Search and Selection Action Wiring
-    if ($txtAppFilter) {
-        $txtAppFilter.Add_TextChanged({
-            param([object]$eventSource, [System.Windows.Controls.TextChangedEventArgs]$eventArgs)
-            & $filterApps
-        })
-    }
-
-    if ($chkOnlyInstalled) {
-        $chkOnlyInstalled.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $filterApps
-        })
-    }
-
-    if ($btnSelectAllApps) {
-        $btnSelectAllApps.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $script:IsUpdatingAppBatch = $true
-            try {
-                foreach ($cb in $script:AppCheckboxes) {
-                    if ($cb.Visibility -eq [System.Windows.Visibility]::Visible) { $cb.IsChecked = $true }
-                }
-            } finally {
-                $script:IsUpdatingAppBatch = $false
-                & $updateLiveImpactSummary
-            }
-        })
-    }
-
-    if ($btnDeselectAllApps) {
-        $btnDeselectAllApps.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $script:IsUpdatingAppBatch = $true
-            try {
-                foreach ($cb in $script:AppCheckboxes) {
-                    if ($cb.Visibility -eq [System.Windows.Visibility]::Visible) { $cb.IsChecked = $false }
-                }
-            } finally {
-                $script:IsUpdatingAppBatch = $false
-                & $updateLiveImpactSummary
-            }
-        })
-    }
-
-    if ($btnInvertSelection) {
-        $btnInvertSelection.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $script:IsUpdatingAppBatch = $true
-            try {
-                foreach ($cb in $script:AppCheckboxes) {
-                    if ($cb.Visibility -eq [System.Windows.Visibility]::Visible) { $cb.IsChecked = -not $cb.IsChecked }
-                }
-            } finally {
-                $script:IsUpdatingAppBatch = $false
-                & $updateLiveImpactSummary
-            }
-        })
-    }
-
-    # 12. Wire All Tweak Checkboxes to Live Impact & Counter Evaluator
-    $allTweakCheckboxes = @(
-        $chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp,
-        $chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout,
-        $chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks,
-        $chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps,
-        $chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI
-    )
-    foreach ($chk in $allTweakCheckboxes) {
-        if ($chk) {
-            $chk.Add_Click({
-                param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-                & $updateLiveImpactSummary
-            })
-        }
-    }
-
-    # Tab 2: Privacy Dropdown & Batch Selection Wiring
-    $updatePrivacyDropdownHeader = {
-        $sel = [System.Collections.Generic.List[string]]::new()
-        if ($chkPrivTelemetry -and $chkPrivTelemetry.IsChecked) { $sel.Add("Telemetry") }
-        if ($chkPrivSearch -and $chkPrivSearch.IsChecked) { $sel.Add("Search") }
-        if ($chkPrivActivity -and $chkPrivActivity.IsChecked) { $sel.Add("Activity") }
-        if ($chkPrivAds -and $chkPrivAds.IsChecked) { $sel.Add("Ads") }
-
-        $hdr = if ($sel.Count -eq 0) {
-            "Presets: None Selected (0/4)"
-        } elseif ($sel.Count -eq 4) {
-            "Presets: All Selected (4/4)"
-        } else {
-            "Presets: $($sel -join ', ') ($($sel.Count)/4)"
-        }
-        if ($txtTogglePrivacyText) { $txtTogglePrivacyText.Text = $hdr }
-    }
-
-    $syncPrivacyDropdownFromTweaks = {
-        if ($chkPrivTelemetry) { $chkPrivTelemetry.IsChecked = [bool]($chkTelemetry -and $chkTelemetry.IsChecked) }
-        if ($chkPrivSearch) { $chkPrivSearch.IsChecked = [bool]($chkBingSearch -and $chkBingSearch.IsChecked) }
-        if ($chkPrivActivity) { $chkPrivActivity.IsChecked = [bool]($chkActivityHistory -and $chkActivityHistory.IsChecked) }
-        if ($chkPrivAds) { $chkPrivAds.IsChecked = [bool]($chkAdvertisingId -and $chkAdvertisingId.IsChecked -and $chkTailoredExp -and $chkTailoredExp.IsChecked) }
-        & $updatePrivacyDropdownHeader
-    }
-
-    if ($chkPrivTelemetry) {
-        $chkPrivTelemetry.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkTelemetry) { $chkTelemetry.IsChecked = [bool]$chkPrivTelemetry.IsChecked }
-            & $updateLiveImpactSummary
-            & $updatePrivacyDropdownHeader
-        })
-    }
-    if ($chkPrivSearch) {
-        $chkPrivSearch.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkBingSearch) { $chkBingSearch.IsChecked = [bool]$chkPrivSearch.IsChecked }
-            & $updateLiveImpactSummary
-            & $updatePrivacyDropdownHeader
-        })
-    }
-    if ($chkPrivActivity) {
-        $chkPrivActivity.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkActivityHistory) { $chkActivityHistory.IsChecked = [bool]$chkPrivActivity.IsChecked }
-            & $updateLiveImpactSummary
-            & $updatePrivacyDropdownHeader
-        })
-    }
-    if ($chkPrivAds) {
-        $chkPrivAds.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkPrivAds.IsChecked
-            if ($chkAdvertisingId) { $chkAdvertisingId.IsChecked = $st }
-            if ($chkTailoredExp) { $chkTailoredExp.IsChecked = $st }
-            & $updateLiveImpactSummary
-            & $updatePrivacyDropdownHeader
-        })
-    }
-    if ($btnPrivSelectAll) {
-        $btnPrivSelectAll.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkPrivTelemetry, $chkPrivSearch, $chkPrivActivity, $chkPrivAds) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $updateLiveImpactSummary
-            & $updatePrivacyDropdownHeader
-        })
-    }
-    if ($btnPrivClear) {
-        $btnPrivClear.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkPrivTelemetry, $chkPrivSearch, $chkPrivActivity, $chkPrivAds) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $updateLiveImpactSummary
-            & $updatePrivacyDropdownHeader
-        })
-    }
-    if ($btnSelectAllPrivacy) {
-        $btnSelectAllPrivacy.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $syncPrivacyDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    if ($btnDeselectAllPrivacy) {
-        $btnDeselectAllPrivacy.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $syncPrivacyDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    @($chkTelemetry, $chkBingSearch, $chkAdvertisingId, $chkActivityHistory, $chkTailoredExp) | ForEach-Object {
-        if ($_) { $_.Add_Click({ & $syncPrivacyDropdownFromTweaks }) }
-    }
-
-    # Tab 3: UI & Shell Dropdown & Batch Selection Wiring
-    $updateShellDropdownHeader = {
-        $sel = [System.Collections.Generic.List[string]]::new()
-        if ($chkShellClean -and $chkShellClean.IsChecked) { $sel.Add("Clean UI") }
-        if ($chkShellPowerUser -and $chkShellPowerUser.IsChecked) { $sel.Add("Power-User") }
-        if ($chkShellTaskbar -and $chkShellTaskbar.IsChecked) { $sel.Add("Taskbar/Snap") }
-
-        $hdr = if ($sel.Count -eq 0) {
-            "Presets: None Selected (0/3)"
-        } elseif ($sel.Count -eq 3) {
-            "Presets: All Selected (3/3)"
-        } else {
-            "Presets: $($sel -join ', ') ($($sel.Count)/3)"
-        }
-        if ($txtToggleShellText) { $txtToggleShellText.Text = $hdr }
-    }
-
-    $syncShellDropdownFromTweaks = {
-        if ($chkShellClean) {
-            $chkShellClean.IsChecked = [bool]($chkHideWidgets.IsChecked -and $chkHideChat.IsChecked -and $chkStartRecommended.IsChecked -and $chkSearchHighlights.IsChecked)
-        }
-        if ($chkShellPowerUser) {
-            $chkShellPowerUser.IsChecked = [bool]($chkShowExt.IsChecked -and $chkShowHidden.IsChecked -and $chkLaunchToThisPC.IsChecked -and $chkClassicContextMenu.IsChecked)
-        }
-        if ($chkShellTaskbar) {
-            $chkShellTaskbar.IsChecked = [bool]($chkAlignLeft.IsChecked -and $chkMultitasking.IsChecked -and $chkSnapFlyout.IsChecked)
-        }
-        & $updateShellDropdownHeader
-    }
-
-    if ($chkShellClean) {
-        $chkShellClean.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkShellClean.IsChecked
-            @($chkHideWidgets, $chkHideChat, $chkStartRecommended, $chkSearchHighlights, $chkHideOneDriveNav, $chkHideGalleryNav) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateShellDropdownHeader
-        })
-    }
-    if ($chkShellPowerUser) {
-        $chkShellPowerUser.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkShellPowerUser.IsChecked
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkEndTask, $chkCompactExplorer) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateShellDropdownHeader
-        })
-    }
-    if ($chkShellTaskbar) {
-        $chkShellTaskbar.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkShellTaskbar.IsChecked
-            @($chkAlignLeft, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateShellDropdownHeader
-        })
-    }
-    if ($btnShellSelectAll) {
-        $btnShellSelectAll.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkShellClean, $chkShellPowerUser, $chkShellTaskbar) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $updateLiveImpactSummary
-            & $updateShellDropdownHeader
-        })
-    }
-    if ($btnShellClear) {
-        $btnShellClear.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkShellClean, $chkShellPowerUser, $chkShellTaskbar) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $updateLiveImpactSummary
-            & $updateShellDropdownHeader
-        })
-    }
-    if ($btnSelectAllShell) {
-        $btnSelectAllShell.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $syncShellDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    if ($btnDeselectAllShell) {
-        $btnDeselectAllShell.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $syncShellDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    @($chkShowExt, $chkShowHidden, $chkLaunchToThisPC, $chkClassicContextMenu, $chkHideWidgets, $chkHideChat, $chkEndTask, $chkAlignLeft, $chkHideOneDriveNav, $chkHideGalleryNav, $chkClearStartPins, $chkHide3DObjects, $chkSearchHighlights, $chkStartRecommended, $chkCompactExplorer, $chkMultitasking, $chkSnapFlyout) | ForEach-Object {
-        if ($_) { $_.Add_Click({ & $syncShellDropdownFromTweaks }) }
-    }
-
-    # Tab 4: Gaming & Performance Dropdown & Batch Selection Wiring
-    $updateGamingDropdownHeader = {
-        $sel = [System.Collections.Generic.List[string]]::new()
-        if ($chkGamingDVR -and $chkGamingDVR.IsChecked) { $sel.Add("Game DVR") }
-        if ($chkGamingBackground -and $chkGamingBackground.IsChecked) { $sel.Add("Background") }
-        if ($chkGamingOptimization -and $chkGamingOptimization.IsChecked) { $sel.Add("Services/Tasks") }
-
-        $hdr = if ($sel.Count -eq 0) {
-            "Presets: None Selected (0/3)"
-        } elseif ($sel.Count -eq 3) {
-            "Presets: All Selected (3/3)"
-        } else {
-            "Presets: $($sel -join ', ') ($($sel.Count)/3)"
-        }
-        if ($txtToggleGamingText) { $txtToggleGamingText.Text = $hdr }
-    }
-
-    $syncGamingDropdownFromTweaks = {
-        if ($chkGamingDVR) { $chkGamingDVR.IsChecked = [bool]($chkGameDVR -and $chkGameDVR.IsChecked) }
-        if ($chkGamingBackground) { $chkGamingBackground.IsChecked = [bool]($chkDeliveryOpt.IsChecked -and $chkEdgeBackground.IsChecked) }
-        if ($chkGamingOptimization) { $chkGamingOptimization.IsChecked = [bool]($chkScheduledTasks -and $chkScheduledTasks.IsChecked) }
-        & $updateGamingDropdownHeader
-    }
-
-    if ($chkGamingDVR) {
-        $chkGamingDVR.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkGameDVR) { $chkGameDVR.IsChecked = [bool]$chkGamingDVR.IsChecked }
-            & $updateLiveImpactSummary
-            & $updateGamingDropdownHeader
-        })
-    }
-    if ($chkGamingBackground) {
-        $chkGamingBackground.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkGamingBackground.IsChecked
-            @($chkDeliveryOpt, $chkEdgeBackground) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateGamingDropdownHeader
-        })
-    }
-    if ($chkGamingOptimization) {
-        $chkGamingOptimization.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkGamingOptimization.IsChecked
-            if ($chkScheduledTasks) { $chkScheduledTasks.IsChecked = $st }
-            & $updateLiveImpactSummary
-            & $updateGamingDropdownHeader
-        })
-    }
-    if ($btnGamingSelectAll) {
-        $btnGamingSelectAll.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkGamingDVR, $chkGamingBackground, $chkGamingOptimization) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $updateLiveImpactSummary
-            & $updateGamingDropdownHeader
-        })
-    }
-    if ($btnGamingClear) {
-        $btnGamingClear.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkGamingDVR, $chkGamingBackground, $chkGamingOptimization) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $updateLiveImpactSummary
-            & $updateGamingDropdownHeader
-        })
-    }
-    if ($btnSelectAllGaming) {
-        $btnSelectAllGaming.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $syncGamingDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    if ($btnDeselectAllGaming) {
-        $btnDeselectAllGaming.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $syncGamingDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    @($chkGameDVR, $chkDeliveryOpt, $chkEdgeBackground, $chkScheduledTasks) | ForEach-Object {
-        if ($_) { $_.Add_Click({ & $syncGamingDropdownFromTweaks }) }
-    }
-
-    # Tab 5: System Extras Dropdown & Batch Selection Wiring
-    $updateExtrasDropdownHeader = {
-        $sel = [System.Collections.Generic.List[string]]::new()
-        if ($chkExtrasPromos -and $chkExtrasPromos.IsChecked) { $sel.Add("Promos") }
-        if ($chkExtrasDesktop -and $chkExtrasDesktop.IsChecked) { $sel.Add("Desktop") }
-        if ($chkExtrasAccessibility -and $chkExtrasAccessibility.IsChecked) { $sel.Add("Accessibility") }
-        if ($chkExtrasPower -and $chkExtrasPower.IsChecked) { $sel.Add("Power/Updates") }
-
-        $hdr = if ($sel.Count -eq 0) {
-            "Presets: None Selected (0/4)"
-        } elseif ($sel.Count -eq 4) {
-            "Presets: All Selected (4/4)"
-        } else {
-            "Presets: $($sel -join ', ') ($($sel.Count)/4)"
-        }
-        if ($txtToggleExtrasText) { $txtToggleExtrasText.Text = $hdr }
-    }
-
-    $syncExtrasDropdownFromTweaks = {
-        if ($chkExtrasPromos) { $chkExtrasPromos.IsChecked = [bool]($chkConsumerFeatures.IsChecked -and $chkLockScreenAds.IsChecked -and $chkSettingsHome.IsChecked) }
-        if ($chkExtrasDesktop) { $chkExtrasDesktop.IsChecked = [bool]($chkMousePrecision -and $chkMousePrecision.IsChecked) }
-        if ($chkExtrasAccessibility) { $chkExtrasAccessibility.IsChecked = [bool]($chkStickyKeys -and $chkStickyKeys.IsChecked) }
-        if ($chkExtrasPower) { $chkExtrasPower.IsChecked = [bool]($chkStorageSense.IsChecked -and $chkDisableSpotlight.IsChecked) }
-        & $updateExtrasDropdownHeader
-    }
-
-    if ($chkExtrasPromos) {
-        $chkExtrasPromos.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkExtrasPromos.IsChecked
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkSettingsHome) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateExtrasDropdownHeader
-        })
-    }
-    if ($chkExtrasDesktop) {
-        $chkExtrasDesktop.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkExtrasDesktop.IsChecked
-            @($chkMousePrecision, $chkStorageSense) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateExtrasDropdownHeader
-        })
-    }
-    if ($chkExtrasAccessibility) {
-        $chkExtrasAccessibility.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkStickyKeys) { $chkStickyKeys.IsChecked = [bool]$chkExtrasAccessibility.IsChecked }
-            & $updateLiveImpactSummary
-            & $updateExtrasDropdownHeader
-        })
-    }
-    if ($chkExtrasPower) {
-        $chkExtrasPower.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkExtrasPower.IsChecked
-            @($chkStorageSense, $chkDisableSpotlight) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateExtrasDropdownHeader
-        })
-    }
-    if ($btnExtrasSelectAll) {
-        $btnExtrasSelectAll.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkExtrasPromos, $chkExtrasDesktop, $chkExtrasAccessibility, $chkExtrasPower) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $updateLiveImpactSummary
-            & $updateExtrasDropdownHeader
-        })
-    }
-    if ($btnExtrasClear) {
-        $btnExtrasClear.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkExtrasPromos, $chkExtrasDesktop, $chkExtrasAccessibility, $chkExtrasPower) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $updateLiveImpactSummary
-            & $updateExtrasDropdownHeader
-        })
-    }
-    if ($btnSelectAllExtras) {
-        $btnSelectAllExtras.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $syncExtrasDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    if ($btnDeselectAllExtras) {
-        $btnDeselectAllExtras.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $syncExtrasDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    @($chkConsumerFeatures, $chkLockScreenAds, $chkMousePrecision, $chkStickyKeys, $chkStorageSense, $chkSettingsHome, $chkDisableSpotlight, $chkEdgeAds, $chkBackgroundApps) | ForEach-Object {
-        if ($_) { $_.Add_Click({ & $syncExtrasDropdownFromTweaks; & $updateLiveImpactSummary }) }
-    }
-
-    # Tab 6: AI Integration Dropdown & Batch Selection Wiring
-    $updateAIDropdownHeader = {
-        $sel = [System.Collections.Generic.List[string]]::new()
-        if ($chkAISystem -and $chkAISystem.IsChecked) { $sel.Add("System AI") }
-        if ($chkAIEdge -and $chkAIEdge.IsChecked) { $sel.Add("Edge AI") }
-        if ($chkAIApps -and $chkAIApps.IsChecked) { $sel.Add("Apps AI") }
-
-        $hdr = if ($sel.Count -eq 0) {
-            "Presets: None Selected (0/3)"
-        } elseif ($sel.Count -eq 3) {
-            "Presets: All Selected (3/3)"
-        } else {
-            "Presets: $($sel -join ', ') ($($sel.Count)/3)"
-        }
-        if ($txtToggleAIText) { $txtToggleAIText.Text = $hdr }
-    }
-
-    $syncAIDropdownFromTweaks = {
-        if ($chkAISystem) { $chkAISystem.IsChecked = [bool]($chkCopilotPolicy.IsChecked -and $chkCopilotAppx.IsChecked -and $chkRecallAI.IsChecked) }
-        if ($chkAIEdge) { $chkAIEdge.IsChecked = [bool]($chkEdgeAI -and $chkEdgeAI.IsChecked) }
-        if ($chkAIApps) { $chkAIApps.IsChecked = [bool]($chkPaintAI.IsChecked -and $chkNotepadAI.IsChecked) }
-        & $updateAIDropdownHeader
-    }
-
-    if ($chkAISystem) {
-        $chkAISystem.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkAISystem.IsChecked
-            @($chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateAIDropdownHeader
-        })
-    }
-    if ($chkAIEdge) {
-        $chkAIEdge.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkEdgeAI) { $chkEdgeAI.IsChecked = [bool]$chkAIEdge.IsChecked }
-            & $updateLiveImpactSummary
-            & $updateAIDropdownHeader
-        })
-    }
-    if ($chkAIApps) {
-        $chkAIApps.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $st = [bool]$chkAIApps.IsChecked
-            @($chkPaintAI, $chkNotepadAI) | ForEach-Object { if ($_) { $_.IsChecked = $st } }
-            & $updateLiveImpactSummary
-            & $updateAIDropdownHeader
-        })
-    }
-    if ($btnAISelectAll) {
-        $btnAISelectAll.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkAISystem, $chkAIEdge, $chkAIApps) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            @($chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $updateLiveImpactSummary
-            & $updateAIDropdownHeader
-        })
-    }
-    if ($btnAIClear) {
-        $btnAIClear.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkAISystem, $chkAIEdge, $chkAIApps) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            @($chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $updateLiveImpactSummary
-            & $updateAIDropdownHeader
-        })
-    }
-    if ($btnSelectAllAI) {
-        $btnSelectAllAI.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI) | ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $syncAIDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    if ($btnDeselectAllAI) {
-        $btnDeselectAllAI.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI) | ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $syncAIDropdownFromTweaks
-            & $updateLiveImpactSummary
-        })
-    }
-    @($chkCopilotPolicy, $chkCopilotAppx, $chkRecallAI, $chkEdgeAI, $chkPaintAI, $chkNotepadAI) | ForEach-Object {
-        if ($_) { $_.Add_Click({ & $syncAIDropdownFromTweaks }) }
-    }
-
-    # Initialize all dropdown headers and states
-    & $updatePrivacyDropdownHeader
-    & $updateShellDropdownHeader
-    & $updateGamingDropdownHeader
-    & $updateExtrasDropdownHeader
-    & $updateAIDropdownHeader
-
-    # Dry-Run Preview Action (Auto-populated on Stage 3 entry & on Inspect/Dry-Run toggle)
-    $buildDryRunPreview = {
-        if (-not $txtDryRunLog) { return }
-        if ($txtDryRunStatus) { $txtDryRunStatus.Text = "Simulating WhatIf dry-run changes..." }
-        $txtDryRunLog.Clear()
-
-        $logBuilder = [System.Text.StringBuilder]::new()
-        $logBuilder.AppendLine("[$(Get-Date -Format 'HH:mm:ss')] DRY-RUN PREVIEW INITIATED") | Out-Null
-
-        $scope = if ($radioScopeCurrentUser.IsChecked) { "CurrentUser" } elseif ($radioScopeDefaultUser.IsChecked) { "DefaultUser" } else { "AllUsers" }
-        $logBuilder.AppendLine("Target Scope: $scope") | Out-Null
-
-        if ($chkTelemetry -and $chkTelemetry.IsChecked) { $logBuilder.AppendLine("WhatIf: Disable Telemetry policies would be applied.") | Out-Null }
-        if ($chkBingSearch -and $chkBingSearch.IsChecked) { $logBuilder.AppendLine("WhatIf: Start Menu Bing search suggestions would be disabled.") | Out-Null }
-        if ($chkShowExt -and $chkShowExt.IsChecked) { $logBuilder.AppendLine("WhatIf: File Explorer Show Known Extensions would be enabled.") | Out-Null }
-        if ($chkShowHidden -and $chkShowHidden.IsChecked) { $logBuilder.AppendLine("WhatIf: File Explorer Show Hidden Files would be enabled.") | Out-Null }
-        if ($chkLaunchToThisPC -and $chkLaunchToThisPC.IsChecked) { $logBuilder.AppendLine("WhatIf: File Explorer set to open This PC.") | Out-Null }
-        if ($chkClassicContextMenu -and $chkClassicContextMenu.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows 10 Classic Context Menu would be restored.") | Out-Null }
-        if ($chkMultitasking -and $chkMultitasking.IsChecked) { $logBuilder.AppendLine("WhatIf: Snap Assist suggestions and Alt+Tab tab clutter would be disabled.") | Out-Null }
-        if ($chkSnapFlyout -and $chkSnapFlyout.IsChecked) { $logBuilder.AppendLine("WhatIf: Snap Assist suggestions flyout would be disabled.") | Out-Null }
-        if ($chkHideGalleryNav -and $chkHideGalleryNav.IsChecked) { $logBuilder.AppendLine("WhatIf: Gallery hidden from File Explorer navigation pane.") | Out-Null }
-        if ($chkClearStartPins -and $chkClearStartPins.IsChecked) { $logBuilder.AppendLine("WhatIf: Default Start Menu pinned bloat tiles would be cleared (with start2.bin backup).") | Out-Null }
-        if ($chkHide3DObjects -and $chkHide3DObjects.IsChecked) { $logBuilder.AppendLine("WhatIf: Legacy 3D Objects folder would be hidden from This PC.") | Out-Null }
-        if ($chkGameDVR -and $chkGameDVR.IsChecked) { $logBuilder.AppendLine("WhatIf: Game DVR background recording & Xbox Game Bar would be disabled.") | Out-Null }
-        if ($chkDeliveryOpt -and $chkDeliveryOpt.IsChecked) { $logBuilder.AppendLine("WhatIf: Delivery Optimization P2P updates would be disabled.") | Out-Null }
-        if ($chkEdgeBackground -and $chkEdgeBackground.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Edge background processes and Startup Boost would be disabled.") | Out-Null }
-        if ($chkScheduledTasks -and $chkScheduledTasks.IsChecked) { $logBuilder.AppendLine("WhatIf: Telemetry scheduled tasks (Consolidator, Appraiser) would be disabled.") | Out-Null }
-        if ($chkConsumerFeatures -and $chkConsumerFeatures.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows consumer features and promo preinstalls would be blocked.") | Out-Null }
-        if ($chkSettingsHome -and $chkSettingsHome.IsChecked) { $logBuilder.AppendLine("WhatIf: Settings home page recommendations and 365 ads would be disabled.") | Out-Null }
-        if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows Spotlight backgrounds and Action Center suggestions would be disabled.") | Out-Null }
-        if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Edge newsfeed, shopping assistant, and sidebar promos would be disabled.") | Out-Null }
-        if ($chkBackgroundApps -and $chkBackgroundApps.IsChecked) { $logBuilder.AppendLine("WhatIf: Background Store/UWP app wakeups would be disabled (saves RAM & battery).") | Out-Null }
-        if ($chkMousePrecision -and $chkMousePrecision.IsChecked) { $logBuilder.AppendLine("WhatIf: Mouse pointer acceleration would be disabled (1:1 precision).") | Out-Null }
-        if ($chkStickyKeys -and $chkStickyKeys.IsChecked) { $logBuilder.AppendLine("WhatIf: Sticky Keys 5x Shift shortcut prompt would be disabled.") | Out-Null }
-        if ($chkStorageSense -and $chkStorageSense.IsChecked) { $logBuilder.AppendLine("WhatIf: Storage Sense automatic deletion policy would be disabled.") | Out-Null }
-        if ($chkSearchHighlights -and $chkSearchHighlights.IsChecked) { $logBuilder.AppendLine("WhatIf: Taskbar search highlights and doodles would be disabled.") | Out-Null }
-        if ($chkStartRecommended -and $chkStartRecommended.IsChecked) { $logBuilder.AppendLine("WhatIf: Start Menu Recommended clutter would be hidden.") | Out-Null }
-        if ($chkCompactExplorer -and $chkCompactExplorer.IsChecked) { $logBuilder.AppendLine("WhatIf: File Explorer compact view would be enabled.") | Out-Null }
-
-        # AI Suite Simulations
-        if ($chkCopilotPolicy -and $chkCopilotPolicy.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows Copilot taskbar button and group policies would be disabled.") | Out-Null }
-        if ($chkCopilotAppx -and $chkCopilotAppx.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows Copilot AppX package would be removed.") | Out-Null }
-        if ($chkRecallAI -and $chkRecallAI.IsChecked) { $logBuilder.AppendLine("WhatIf: Windows Recall and AI screen analysis snapshots would be disabled.") | Out-Null }
-        if ($chkEdgeAI -and $chkEdgeAI.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Edge Copilot & AI sidebar would be disabled.") | Out-Null }
-        if ($chkPaintAI -and $chkPaintAI.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Paint Cocreator AI would be disabled.") | Out-Null }
-        if ($chkNotepadAI -and $chkNotepadAI.IsChecked) { $logBuilder.AppendLine("WhatIf: Microsoft Notepad Cowriter AI would be disabled.") | Out-Null }
-
-        $selectedCount = 0
-        foreach ($cb in $script:AppCheckboxes) {
-            if ($cb.IsChecked) {
-                $selectedCount++
-                if ($selectedCount -le 10) {
-                    $logBuilder.AppendLine("WhatIf: Package removal ($scope): '$($cb.Tag)'") | Out-Null
-                }
-            }
-        }
-        if ($selectedCount -gt 10) {
-            $logBuilder.AppendLine("... and $(($selectedCount - 10)) more packages selected for removal.") | Out-Null
-        }
-
-        $logBuilder.AppendLine("[$(Get-Date -Format 'HH:mm:ss')] PREVIEW COMPLETE: No system changes were made.") | Out-Null
-        $txtDryRunLog.Text = $logBuilder.ToString()
-        if ($txtDryRunStatus) { $txtDryRunStatus.Text = "Queued preview ready: $selectedCount apps and selected tweaks simulated." }
-    }
-
-    if ($btnRunDryRun) {
-        $btnRunDryRun.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $buildDryRunPreview
-        })
-    }
-
-    if ($chkDryRunStage3) {
-        $chkDryRunStage3.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $isDry = [bool]$chkDryRunStage3.IsChecked
-            $script:GlobalDryRun = $isDry
-            if ($txtStage3Mode) {
-                $modeColor = if ($isDry) { "#F59E0B" } else { "#10B981" }
-                $txtStage3Mode.Text = if ($isDry) { "Dry-Run Simulation (WhatIf)" } else { "Live System Optimization" }
-                $txtStage3Mode.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($modeColor)
-            }
-            & $buildDryRunPreview
-        })
-    }
-
-    # Step Navigation Buttons
-    # Stage 1 Hero Buttons: Recommended Setup & Custom Tuning
-    $btnRecommendedSetup = $window.FindName("BtnRecommendedSetup")
-    $btnCustomTuning = $window.FindName("BtnCustomTuning")
-    $script:WelcomeMode = "Recommended"
-
-    $updateModeVisuals = {
-        param([string]$mode)
-        try {
-            $script:WelcomeMode = $mode
-            $brushConv = [System.Windows.Media.BrushConverter]::new()
-            if ($mode -eq "Recommended") {
-                if ($radioPresetDefault) { $radioPresetDefault.IsChecked = $true }
-                if ($btnRecommendedSetup) {
-                    $btnRecommendedSetup.Background = $brushConv.ConvertFromString("#0EA5E9")
-                    $btnRecommendedSetup.BorderBrush = $brushConv.ConvertFromString("#38BDF8")
-                    $btnRecommendedSetup.BorderThickness = [System.Windows.Thickness]::new(2)
-                }
-                if ($txtRecSetupTitle) { $txtRecSetupTitle.Foreground = $brushConv.ConvertFromString("#FFFFFF") }
-                if ($txtRecSetupDesc) { $txtRecSetupDesc.Foreground = $brushConv.ConvertFromString("#E0F2FE") }
-                if ($iconRecSetup) { $iconRecSetup.Fill = $brushConv.ConvertFromString("#FFFFFF") }
-
-                if ($btnCustomTuning) {
-                    $btnCustomTuning.Background = $brushConv.ConvertFromString("#131926")
-                    $btnCustomTuning.BorderBrush = $brushConv.ConvertFromString("#232D42")
-                    $btnCustomTuning.BorderThickness = [System.Windows.Thickness]::new(1)
-                }
-                if ($txtCustomTuningTitle) { $txtCustomTuningTitle.Foreground = $brushConv.ConvertFromString("#94A3B8") }
-                if ($txtCustomTuningDesc) { $txtCustomTuningDesc.Foreground = $brushConv.ConvertFromString("#64748B") }
-                if ($iconCustomTuning) { $iconCustomTuning.Fill = $brushConv.ConvertFromString("#64748B") }
-            }
-            else {
-                if ($btnRecommendedSetup) {
-                    $btnRecommendedSetup.Background = $brushConv.ConvertFromString("#131926")
-                    $btnRecommendedSetup.BorderBrush = $brushConv.ConvertFromString("#232D42")
-                    $btnRecommendedSetup.BorderThickness = [System.Windows.Thickness]::new(1)
-                }
-                if ($txtRecSetupTitle) { $txtRecSetupTitle.Foreground = $brushConv.ConvertFromString("#94A3B8") }
-                if ($txtRecSetupDesc) { $txtRecSetupDesc.Foreground = $brushConv.ConvertFromString("#64748B") }
-                if ($iconRecSetup) { $iconRecSetup.Fill = $brushConv.ConvertFromString("#64748B") }
-
-                if ($btnCustomTuning) {
-                    $btnCustomTuning.Background = $brushConv.ConvertFromString("#0EA5E9")
-                    $btnCustomTuning.BorderBrush = $brushConv.ConvertFromString("#38BDF8")
-                    $btnCustomTuning.BorderThickness = [System.Windows.Thickness]::new(2)
-                }
-                if ($txtCustomTuningTitle) { $txtCustomTuningTitle.Foreground = $brushConv.ConvertFromString("#FFFFFF") }
-                if ($txtCustomTuningDesc) { $txtCustomTuningDesc.Foreground = $brushConv.ConvertFromString("#E0F2FE") }
-                if ($iconCustomTuning) { $iconCustomTuning.Fill = $brushConv.ConvertFromString("#FFFFFF") }
-            }
-        } catch {
-            Write-DebloatLog -Message "Exception updating mode visuals: $($_.Exception.Message)" -Level "WARN" -NoConsole
-        }
-    }
-
-    if ($btnRecommendedSetup) {
-        $btnRecommendedSetup.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            try {
-                & $updateModeVisuals "Recommended"
-            } catch {
-                Write-DebloatLog -Message "Exception in BtnRecommendedSetup click: $($_.Exception.Message)" -Level "ERROR"
-            }
-        })
-    }
-    if ($btnCustomTuning) {
-        $btnCustomTuning.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            try {
-                & $updateModeVisuals "Custom"
-            } catch {
-                Write-DebloatLog -Message "Exception in BtnCustomTuning click: $($_.Exception.Message)" -Level "ERROR"
-            }
-        })
-    }
-
-    # Synchronize initial visual state on Stage 1
-    & $updateModeVisuals "Recommended"
-
-    # Apply Action Pipeline
-    $applyOptimizationsAction = {
-        & $updateStageView 4
-        $progExecution.Value = 10
-        $txtLiveLog.Clear()
-
-        $appendLog = {
-            param(
-                [string]$text,
-                [string]$level = "INFO"
-            )
-            $txtLiveLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $text`r`n")
-            $txtLiveLog.ScrollToEnd()
-            [System.Windows.Forms.Application]::DoEvents()
-
-            try {
-                Write-DebloatLog -Message $text -Level $level -NoConsole
-            } catch {
-                # Fallback safeguard
-            }
-        }
-
-        & $appendLog "Starting NH Win Debloater optimization pipeline..." "INFO"
-
-        $isDryRun = [bool]($script:GlobalDryRun -or ($chkDryRunStage3 -and $chkDryRunStage3.IsChecked))
-        if ($isDryRun) {
-            & $appendLog "DRY-RUN / WHATIF PREVIEW ACTIVE: System changes will be simulated without writing to disk." "WARN"
-        }
-
-        $targetScope = if ($radioScopeCurrentUser.IsChecked) { "CurrentUser" } elseif ($radioScopeDefaultUser.IsChecked) { "DefaultUser" } else { "AllUsers" }
-        & $appendLog "Selected execution scope: $targetScope" "INFO"
-
-        # Step 1: System Preflight (Read-Only)
-        $preflight = Invoke-SystemPreflight -Scope $targetScope
-        & $appendLog "Preflight: $($preflight.Edition) Build $($preflight.Build) ($($preflight.Architecture)), Admin=$($preflight.IsAdmin), FreeSpace=$($preflight.FreeDiskSpaceGB)GB" "INFO"
-        foreach ($pw in $preflight.Warnings) {
-            & $appendLog "Preflight Warning: $pw" "WARN"
-        }
-
-        # Step 6: Explicit Approval Gate for AllUsers / High-Impact changes (Live mode)
-        $hasHighImpact = $false
-        $approvalReq = Test-ApprovalRequirement -Scope $targetScope -HasHighImpact $hasHighImpact
-        if (-not $isDryRun -and ($approvalReq.RequiresElevatedScopeConfirmation -or $approvalReq.RequiresHighImpactConfirmation)) {
-            $confirmScope = [System.Windows.MessageBox]::Show(
-                "$($approvalReq.PromptSummary)`n`nDo you explicitly approve applying these changes?",
-                "NH Win Debloater - Explicit Confirmation Required",
-                [System.Windows.MessageBoxButton]::YesNo,
-                [System.Windows.MessageBoxImage]::Warning
-            )
-            if ($confirmScope -ne [System.Windows.MessageBoxResult]::Yes) {
-                & $appendLog "Execution cancelled by user at explicit approval gate." "WARN"
-                $txtProgressStatus.Text = "Cancelled before applying changes."
-                & $updateStageView 3
-                return
-            }
-        }
-
-        $isDefaultUserScope = ($targetScope -eq "DefaultUser")
-        $defaultUserMounted = $false
-        if ($isDefaultUserScope -and -not $isDryRun) {
-            & $appendLog "Mounting Windows Default User profile hive (C:\Users\Default\NTUSER.DAT) under HKLM\NHDefaultUser..." "INFO"
-            $defaultUserMounted = Mount-DefaultUserHive
-            if ($defaultUserMounted) {
-                & $appendLog "Default User profile hive successfully mounted." "SUCCESS"
-            } else {
-                & $appendLog "Warning: Could not mount Default User hive. Applying to current user and machine policies." "WARN"
-            }
-        }
-
-        $totalOps = 0
-        $successOps = 0
-        $skippedOps = 0
-        $failedOps = 0
-
-        # Step 2 & 3: Read-Only System Inventory & Mandatory Recovery Data Gate
-        $txSession = New-TransactionSession
-        & $appendLog "Initialized transaction session: $($txSession.SessionId)" "INFO"
-
-        $regPaths = @(
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection",
-            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo",
-            "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI",
-            "HKCU:\Software\Policies\Microsoft\Windows\WindowsAI",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\ClickToDo",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\ClickToDo",
-            "HKCU:\Software\Policies\Microsoft\Windows\Explorer",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings",
-            "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32",
-            "HKCU:\Software\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
-            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{0DB7E03F-FC29-4DC6-9020-FF41B59E515A}",
-            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace_41040327",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
-            "HKCU:\Control Panel\Mouse",
-            "HKCU:\Control Panel\Accessibility\StickyKeys",
-            "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power",
-            "HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker",
-            "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerSettings\54533251-82be-4824-96c1-47b60b740d00\be337238-0d82-4146-a960-4f3749d470c7",
-            "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerSettings\2a737441-1930-4402-8d77-b2bebba308a3\48e6b7a6-50f5-4782-a5d4-53bb8f07e226",
-            "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerSettings\501a4d13-42af-4429-9fd1-a8218c268e20\ee12f906-d277-404b-b6da-e5fa1a576df5",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\DeliveryOptimization",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System",
-            "HKCU:\Software\Policies\Microsoft\Windows\CloudContent",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\AppPrivacy",
-            "HKCU:\Software\Microsoft\GameBar",
-            "HKCU:\System\GameConfigStore",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR",
-            "HKLM:\SOFTWARE\Policies\Microsoft\Edge",
-            "HKCU:\Software\Microsoft\Edge",
-            "HKCU:\Software\Microsoft\Paint\Settings",
-            "HKCU:\Software\Policies\Microsoft\Paint",
-            "HKCU:\Software\Microsoft\Notepad",
-            "HKCU:\Software\Policies\Microsoft\Notepad"
-        )
-
-        $inventory = Get-ReadOnlySystemInventory -RegistryPaths $regPaths
-        $attemptRp = [bool]((-not $isDryRun) -and $chkCreateRestorePoint -and $chkCreateRestorePoint.IsChecked)
-        if ($attemptRp) {
-            & $appendLog "Creating Windows System Restore Point..." "INFO"
-            $txtProgressStatus.Text = "Creating System Restore checkpoint..."
-        }
-        $recGate = Save-SessionRecoveryData -Session $txSession -BeforeStateData $inventory -AttemptRestorePoint $attemptRp
-        if ($recGate.Halted) {
-            $missingMsg = $recGate.MissingProtections -join "`n"
-            & $appendLog "RECOVERY GATE HALTED: $missingMsg" "WARN"
-            $overrideChoice = [System.Windows.MessageBox]::Show(
-                "Mandatory recovery protection could not be completed:`n`n$missingMsg`n`nDo you want to override this safety gate and continue anyway?",
-                "NH Win Debloater - Recovery Protection Warning",
-                [System.Windows.MessageBoxButton]::YesNo,
-                [System.Windows.MessageBoxImage]::Warning
-            )
-            if ($overrideChoice -ne [System.Windows.MessageBoxResult]::Yes) {
-                & $appendLog "Execution halted cleanly because recovery protection was missing and not overridden." "WARN"
-                $txtProgressStatus.Text = "Halted: Recovery protection required."
-                & $updateStageView 3
-                return
-            }
-            $null = Save-SessionRecoveryData -Session $txSession -BeforeStateData $inventory -AttemptRestorePoint $false -ForceOverride
-            & $appendLog "User explicitly overrode missing recovery protection warning." "WARN"
-        } elseif ($attemptRp) {
-            $totalOps++; $successOps++
-            & $appendLog "System Restore Point created successfully." "SUCCESS"
-        }
-        $txtProgressStatus.Text = "Applying system privacy & shell optimizations..."
-        [System.Windows.Forms.Application]::DoEvents()
-        $progExecution.Value = 20
-
-        # Legacy Registry Snapshot compatibility (preserved alongside session before-state.json)
-        if ($chkRegistrySnapshot -and $chkRegistrySnapshot.IsChecked) {
-            & $appendLog "Capturing pre-tweak registry snapshot..." "INFO"
-            $snapFile = Export-RegistrySnapshot -RegistryPaths $regPaths
-            $totalOps++
-            $successOps++
-            & $appendLog "Registry snapshot saved: $(Split-Path $snapFile -Leaf)" "SUCCESS"
-        }
-        $progExecution.Value = 35
-
-        $env:NH_DEBLOAT_TARGET_SCOPE = $targetScope
-        $recordTx = {
-            param([string]$opId, [string]$cat, [string]$target, [object]$prev, [object]$req, [string]$resStr, [bool]$verified, [bool]$rollbackAvail, [string]$err = "")
-            if (-not $isDryRun -and $txSession) {
-                try {
-                    Add-TransactionRecord -Session $txSession -OperationId $opId -Category $cat -Target $target -PreviousState $prev -RequestedState $req -Result $resStr -Verified $verified -RollbackAvailable $rollbackAvail -ErrorDetail $err | Out-Null
-                } catch {}
-            }
-        }
-
-        $tweakCounts = @{ Total = 0; Success = 0; Skipped = 0; Failed = 0 }
-        $invokeTweakOp = {
-            param([string]$opId, [string]$cat, [string]$target, [string]$reqState, [scriptblock]$action, [string]$successMsg)
-            $tweakCounts.Total++
-            try {
-                $rawRes = @(& $action)
-                $statuses = @($rawRes | Where-Object { $null -ne $_ -and ($_.PSObject.Properties.Name -contains "Status") } | ForEach-Object { [string]$_.Status })
-                $errList = @($statuses | Where-Object { $_ -like "Error*" -or $_ -like "Failed*" })
-                $skipList = @($statuses | Where-Object { $_ -like "Skipped*" })
-                $okList = @($statuses | Where-Object { $_ -eq "Success" -or $_ -eq "Preview" -or $_ -eq "Restored" })
-
-                if ($errList.Count -gt 0 -and $okList.Count -eq 0) {
-                    $tweakCounts.Failed++
-                    $errDetail = ($errList -join "; ")
-                    & $recordTx $opId $cat $target "Default" $reqState "Failed" $false $false $errDetail
-                    & $appendLog "$successMsg (Failed: $errDetail)" "ERROR"
-                } elseif ($skipList.Count -gt 0 -and $okList.Count -eq 0) {
-                    $tweakCounts.Skipped++
-                    $skipDetail = ($skipList -join "; ")
-                    & $recordTx $opId $cat $target "Default" "Skipped" "Skipped" $true $false $skipDetail
-                    & $appendLog "$successMsg ($skipDetail)" "WARN"
-                } else {
-                    $tweakCounts.Success++
-                    & $recordTx $opId $cat $target "Default" $reqState "Success" $true $true
-                    & $appendLog $successMsg "SUCCESS"
-                }
-            } catch {
-                $tweakCounts.Failed++
-                & $recordTx $opId $cat $target "Default" $reqState "Failed" $false $false $_.Exception.Message
-                & $appendLog "$successMsg (Error: $($_.Exception.Message))" "ERROR"
-            }
-        }
-
-        # 3. Privacy & Search Tweaks
-        if ($chkTelemetry.IsChecked) { & $invokeTweakOp "Privacy.DisableTelemetry" "Privacy" "DisableTelemetry [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableTelemetry" -Enable $true -WhatIf:$isDryRun } "Telemetry diagnostics set to Security/Basic." }
-        if ($chkBingSearch.IsChecked) { & $invokeTweakOp "Privacy.DisableBingSearch" "Privacy" "DisableBingSearch [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableBingSearch" -Enable $true -WhatIf:$isDryRun } "Bing Start Search suggestions disabled." }
-        if ($chkAdvertisingId.IsChecked) { & $invokeTweakOp "Privacy.DisableAdvertisingId" "Privacy" "DisableAdvertisingId [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableAdvertisingId" -Enable $true -WhatIf:$isDryRun } "Advertising ID disabled." }
-        if ($chkActivityHistory.IsChecked) { & $invokeTweakOp "Privacy.DisableActivityHistory" "Privacy" "DisableActivityHistory [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableActivityHistory" -Enable $true -WhatIf:$isDryRun } "Activity History feed disabled." }
-        if ($chkTailoredExp.IsChecked) { & $invokeTweakOp "Privacy.DisableTailoredExperiences" "Privacy" "DisableTailoredExperiences [$targetScope]" "Disabled" { Set-PrivacySetting -SettingId "DisableTailoredExperiences" -Enable $true -WhatIf:$isDryRun } "Tailored Experiences disabled." }
-        $progExecution.Value = 48
-
-        # 4. UI & Shell Tweaks
-        if ($chkShowExt.IsChecked) { & $invokeTweakOp "Shell.ShowFileExtensions" "Shell" "ShowFileExtensions [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ShowFileExtensions" -WhatIf:$isDryRun } "Show Known File Extensions enabled." }
-        if ($chkShowHidden.IsChecked) { & $invokeTweakOp "Shell.ShowHiddenFiles" "Shell" "ShowHiddenFiles [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ShowHiddenFiles" -WhatIf:$isDryRun } "Show Hidden Files enabled." }
-        if ($chkLaunchToThisPC.IsChecked) { & $invokeTweakOp "Shell.ExplorerToThisPC" "Shell" "ExplorerToThisPC [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ExplorerToThisPC" -WhatIf:$isDryRun } "File Explorer set to open This PC." }
-        if ($chkClassicContextMenu.IsChecked) { & $invokeTweakOp "Shell.ClassicContextMenu" "Shell" "ClassicContextMenu [$targetScope]" "Classic" { Set-ClassicContextMenuTweak -EnableClassic $true -WhatIf:$isDryRun } "Classic Windows 10 Context Menu restored." }
-        if ($chkHideWidgets.IsChecked) { & $invokeTweakOp "Shell.HideWidgets" "Shell" "HideWidgets [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideWidgets" -WhatIf:$isDryRun } "Taskbar Widgets hidden." }
-        if ($chkHideChat.IsChecked) { & $invokeTweakOp "Shell.HideChat" "Shell" "HideChat [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideChat" -WhatIf:$isDryRun } "Taskbar Chat hidden." }
-        if ($chkEndTask.IsChecked) { & $invokeTweakOp "Shell.EnableEndTask" "Shell" "EnableEndTask [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "EnableEndTask" -WhatIf:$isDryRun } "Taskbar End Task enabled." }
-        if ($chkAlignLeft.IsChecked) { & $invokeTweakOp "Shell.TaskbarAlignLeft" "Shell" "TaskbarAlignLeft [$targetScope]" "Left" { Set-ShellSetting -SettingId "TaskbarAlignLeft" -WhatIf:$isDryRun } "Taskbar aligned to left." }
-        if ($chkHideOneDriveNav.IsChecked) { & $invokeTweakOp "Shell.HideOneDriveNav" "Shell" "HideOneDriveNav [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideOneDriveNav" -WhatIf:$isDryRun } "OneDrive hidden from Explorer navigation pane." }
-        if ($chkHideGalleryNav.IsChecked) { & $invokeTweakOp "Shell.HideGalleryNav" "Shell" "HideGalleryNav [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideGalleryNav" -WhatIf:$isDryRun } "Gallery hidden from Explorer navigation pane." }
-        if ($chkClearStartPins -and $chkClearStartPins.IsChecked) { & $invokeTweakOp "Shell.ClearStartPins" "Shell" "ClearStartPins [$targetScope]" "Cleared" { Clear-StartMenuCloudStubs -WhatIf:$isDryRun } "Default Start Menu pinned bloat tiles cleared (backup preserved)." }
-        if ($chkHide3DObjects -and $chkHide3DObjects.IsChecked) { & $invokeTweakOp "Shell.Hide3DObjects" "Shell" "Hide3DObjects [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "Hide3DObjects" -WhatIf:$isDryRun } "Legacy 3D Objects folder hidden from This PC." }
-        if ($chkSearchHighlights.IsChecked) { & $invokeTweakOp "Shell.HideSearchHighlights" "Shell" "HideSearchHighlights [$targetScope]" "Hidden" { Set-ShellSetting -SettingId "HideSearchHighlights" -WhatIf:$isDryRun } "Taskbar search highlights disabled." }
-        if ($chkStartRecommended.IsChecked) { & $invokeTweakOp "Shell.StartMenuRecommended" "Shell" "StartMenuRecommended [$targetScope]" "Hidden" { Set-StartMenuRecommendedTweak -HideRecommended $true -WhatIf:$isDryRun } "Start Menu Recommended clutter hidden." }
-        if ($chkCompactExplorer.IsChecked) { & $invokeTweakOp "Shell.ShowCompactExplorer" "Shell" "ShowCompactExplorer [$targetScope]" "Enabled" { Set-ShellSetting -SettingId "ShowCompactExplorer" -WhatIf:$isDryRun } "File Explorer compact view enabled." }
-        if ($chkMultitasking.IsChecked) { & $invokeTweakOp "Shell.Multitasking" "Shell" "Multitasking [$targetScope]" "Disabled" { Set-MultitaskingTweak -DisableSnapSuggestions $true -WhatIf:$isDryRun } "Multitasking & Snap Assist suggestions disabled." }
-        if ($chkSnapFlyout.IsChecked) { & $invokeTweakOp "Shell.DisableSnapFlyout" "Shell" "DisableSnapFlyout [$targetScope]" "Disabled" { Set-ShellSetting -SettingId "DisableSnapFlyout" -WhatIf:$isDryRun } "Snap Assist suggestions flyout disabled." }
-        $progExecution.Value = 60
-
-        # 5. Gaming & Performance Tweaks
-        if ($chkGameDVR.IsChecked) { & $invokeTweakOp "Gaming.GameDVR" "Gaming" "GameDVR [$targetScope]" "Disabled" { Set-GameDVRPlaybackTweak -DisableGameDVR $true -WhatIf:$isDryRun } "Game DVR background recording disabled." }
-        if ($chkDeliveryOpt.IsChecked) { & $invokeTweakOp "Gaming.DeliveryOpt" "Gaming" "DeliveryOpt [$targetScope]" "Disabled" { Set-DeliveryOptimizationTweak -DisableP2P $true -WhatIf:$isDryRun } "Delivery Optimization P2P disabled." }
-        if ($chkEdgeBackground.IsChecked) { & $invokeTweakOp "Gaming.EdgeBackground" "Gaming" "EdgeBackground [$targetScope]" "Disabled" { Set-EdgeBackgroundTweak -DisableEdgeBackground $true -WhatIf:$isDryRun } "Edge background mode and Startup Boost disabled." }
-        if ($chkScheduledTasks.IsChecked) { & $invokeTweakOp "Gaming.ScheduledTasks" "Gaming" "ScheduledTasks [$targetScope]" "Disabled" { Set-TelemetryScheduledTasksTweak -DisableTasks $true -WhatIf:$isDryRun } "Telemetry scheduled tasks disabled." }
-        $progExecution.Value = 72
-
-        # 6. System Extras
-        if ($chkConsumerFeatures.IsChecked) { & $invokeTweakOp "Extras.ConsumerFeatures" "Extras" "ConsumerFeatures [$targetScope]" "Disabled" { Set-ConsumerFeatureTweak -Disable $true -WhatIf:$isDryRun } "Windows consumer features disabled." }
-        if ($chkLockScreenAds.IsChecked) { & $invokeTweakOp "Extras.LockScreenAds" "Extras" "LockScreenAds [$targetScope]" "Disabled" { Set-LockScreenTweak -Disable $true -WhatIf:$isDryRun } "Lock screen promotional ads disabled." }
-        if ($chkMousePrecision.IsChecked) { & $invokeTweakOp "Extras.MousePrecision" "Extras" "MousePrecision [$targetScope]" "Disabled" { Set-MousePrecisionTweak -DisableAcceleration $true -WhatIf:$isDryRun } "Mouse pointer acceleration disabled (1:1 precision)." }
-        if ($chkStickyKeys.IsChecked) { & $invokeTweakOp "Extras.StickyKeys" "Extras" "StickyKeys [$targetScope]" "Disabled" { Set-StickyKeysTweak -DisableShortcut $true -WhatIf:$isDryRun } "Sticky Keys shortcut prompt disabled." }
-        if ($chkStorageSense.IsChecked) { & $invokeTweakOp "Extras.StorageSense" "Extras" "StorageSense [$targetScope]" "Disabled" { Set-StorageSenseTweak -DisableStorageSense $true -WhatIf:$isDryRun } "Storage Sense automatic deletion disabled." }
-        if ($chkSettingsHome.IsChecked) { & $invokeTweakOp "Extras.SettingsHome" "Extras" "SettingsHome [$targetScope]" "Disabled" { Set-SettingsHomeTweak -DisableHomeRecommendations $true -WhatIf:$isDryRun } "Settings home page recommendations & 365 ads disabled." }
-        if ($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked) { & $invokeTweakOp "Extras.DisableSpotlight" "Extras" "DisableSpotlight [$targetScope]" "Disabled" { Set-WindowsSpotlightTweak -Disable $true -WhatIf:$isDryRun } "Windows Spotlight backgrounds & Action Center suggestions disabled." }
-        if ($chkEdgeAds -and $chkEdgeAds.IsChecked) { & $invokeTweakOp "Extras.EdgeAds" "Extras" "EdgeAds [$targetScope]" "Disabled" { Set-EdgeAdsTweak -Disable $true -WhatIf:$isDryRun } "Microsoft Edge newsfeed, shopping & sidebar promos disabled." }
-        if ($chkBackgroundApps -and $chkBackgroundApps.IsChecked) { & $invokeTweakOp "Extras.BackgroundApps" "Extras" "BackgroundApps [$targetScope]" "Disabled" { Set-BackgroundAppsTweak -Disable $true -WhatIf:$isDryRun } "Background Store/UWP app wakeups disabled (Win32 apps unaffected)." }
-        $progExecution.Value = 80
-
-        # 7. AI Integration Suite
-        if ($chkCopilotPolicy.IsChecked -or $chkCopilotAppx.IsChecked) {
-            & $invokeTweakOp "AI.Copilot" "AI" "Copilot [$targetScope]" "Disabled" { Set-CopilotAITweak -DisableCopilot ([bool]$chkCopilotPolicy.IsChecked) -RemoveAppxPackage ([bool]$chkCopilotAppx.IsChecked) -WhatIf:$isDryRun } "Windows Copilot policies applied (AppX removal: $([bool]$chkCopilotAppx.IsChecked))."
-        }
-        if ($chkRecallAI.IsChecked) {
-            & $invokeTweakOp "AI.Recall" "AI" "Recall [$targetScope]" "Disabled" { Set-RecallAITweak -DisableRecall $true -WhatIf:$isDryRun } "Windows Recall & AI screen analysis snapshots disabled."
-        }
-        if ($chkEdgeAI.IsChecked -or $chkPaintAI.IsChecked -or $chkNotepadAI.IsChecked) {
-            & $invokeTweakOp "AI.AppFeatures" "AI" "Edge/Paint/Notepad AI [$targetScope]" "Disabled" {
-                Set-ApplicationAITweak -DisableEdgeAI ([bool]$chkEdgeAI.IsChecked) `
-                                      -DisablePaintAI ([bool]$chkPaintAI.IsChecked) `
-                                      -DisableNotepadAI ([bool]$chkNotepadAI.IsChecked) -WhatIf:$isDryRun
-            } "Integrated application AI features (Edge/Paint/Notepad) updated."
-        }
-        $totalOps += $tweakCounts.Total
-        $successOps += $tweakCounts.Success
-        $skippedOps += $tweakCounts.Skipped
-        $failedOps += $tweakCounts.Failed
-        $progExecution.Value = 88
-
-        # 9. Selected Apps Removal
-        $appsToRemove = [System.Collections.Generic.List[string]]::new()
-        foreach ($cb in $script:AppCheckboxes) {
-            if ($cb.IsChecked) {
-                $appsToRemove.Add([string]$cb.Tag)
-            }
-        }
-
-        if ($appsToRemove.Count -gt 0) {
-            & $appendLog "Removing $($appsToRemove.Count) selected bloatware packages (Scope: $targetScope)..." "INFO"
-            if (-not $isDryRun) {
-                $txtProgressStatus.Text = "Indexing installed WinGet packages..."
-                [System.Windows.Forms.Application]::DoEvents()
-                $null = Get-InstalledWingetIdSet -Refresh
-            }
-            foreach ($targetAppId in $appsToRemove) {
-                $txtProgressStatus.Text = "Removing $targetAppId..."
-                [System.Windows.Forms.Application]::DoEvents()
-                $remResults = Remove-DebloatApp -AppIdList @($targetAppId) -TargetScope $targetScope -PresetsPath $presetsPath -WhatIf:$isDryRun
-                foreach ($res in $remResults) {
-                    $totalOps++
-                    if ($res.Status -eq "Success" -or $res.Status -eq "Warning" -or $res.Status -eq "Preview") {
-                        $successOps++
-                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "Installed" "Removed" "Success" $true $true
-                        & $appendLog "Removed package: $($res.AppId)" "SUCCESS"
-                    } elseif ($res.Status -eq "SkippedProtected") {
-                        $skippedOps++
-                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "Protected" "Skipped" "Skipped" $true $false
-                        & $appendLog "Protected package skipped: $($res.AppId)" "WARN"
-                    } elseif ($res.Status -eq "SkippedOSProtected") {
-                        $skippedOps++
-                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "OSProtected" "Skipped" "Skipped" $true $false
-                        & $appendLog "Skipped / Protected by Windows OS: $($res.AppId)" "WARN"
-                    } else {
-                        $skippedOps++
-                        & $recordTx "App.$($res.AppId)" "Apps" "$($res.AppId) [$targetScope]" "NotInstalled" "Skipped" "Skipped" $true $false
-                        & $appendLog "Package not found on system: $($res.AppId)" "INFO"
-                    }
-                }
-            }
-        }
-        Remove-Item Env:NH_DEBLOAT_TARGET_SCOPE -ErrorAction SilentlyContinue
-
-        # 10. Default User Hive Synchronization & Clean Dismount
-        if ($defaultUserMounted) {
-            & $appendLog "Synchronizing configured policies and tweaks to Default User profile hive..." "INFO"
-            $tweakHkcuPaths = @(
-                "HKCU:\Software\Policies\Microsoft\Windows\Explorer",
-                "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
-                "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
-                "HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings",
-                "HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy",
-                "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo",
-                "HKCU:\Software\Policies\Microsoft\Windows\CloudContent",
-                "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot",
-                "HKCU:\Software\Policies\Microsoft\Windows\WindowsAI",
-                "HKCU:\Software\Microsoft\Windows\CurrentVersion\ClickToDo",
-                "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32",
-                "HKCU:\Control Panel\Mouse",
-                "HKCU:\Control Panel\Accessibility\StickyKeys",
-                "HKCU:\Software\Microsoft\Paint\Settings",
-                "HKCU:\Software\Microsoft\Notepad"
-            )
-            foreach ($p in $tweakHkcuPaths) {
-                try {
-                    if (Test-Path -Path $p) {
-                        $destPath = $p -replace "^HKCU:\\", "HKLM:\NHDefaultUser\"
-                        if (-not (Test-Path -Path $destPath)) {
-                            New-Item -Path $destPath -Force -ErrorAction SilentlyContinue | Out-Null
-                        }
-                        $regKey = Get-Item -Path $p -ErrorAction SilentlyContinue
-                        if ($regKey) {
-                            foreach ($valName in $regKey.GetValueNames()) {
-                                if ([string]::IsNullOrEmpty($valName) -or $valName -eq "(default)") { continue }
-                                $kind = $regKey.GetValueKind($valName)
-                                $val = $regKey.GetValue($valName, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-                                $propType = switch ($kind.ToString()) {
-                                    "DWord"        { "DWord" }
-                                    "QWord"        { "QWord" }
-                                    "Binary"       { "Binary" }
-                                    "ExpandString" { "ExpandString" }
-                                    "MultiString"  { "MultiString" }
-                                    default        { "String" }
-                                }
-                                New-ItemProperty -Path $destPath -Name $valName -Value $val -PropertyType $propType -Force -ErrorAction SilentlyContinue | Out-Null
-                            }
-                        }
-                    }
-                } catch {}
-            }
-            & $appendLog "Default User profile hive successfully synchronized." "SUCCESS"
-
-            & $appendLog "Dismounting Default User hive (releasing open handles)..." "INFO"
-            $null = Dismount-DefaultUserHive
-            & $appendLog "Default User profile hive dismounted cleanly." "SUCCESS"
-        }
-
-        # 11. Optional Explorer Restart
-        if ($chkRestartExplorer -and $chkRestartExplorer.IsChecked -and -not $isDryRun) {
-            & $appendLog "Restarting Windows Explorer to immediately refresh shell..." "INFO"
-            try {
-                Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
-                Start-Sleep -Milliseconds 600
-                if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
-                    Start-Process "explorer.exe" -ErrorAction SilentlyContinue
-                }
-                & $appendLog "Windows Explorer restarted successfully." "SUCCESS"
-            } catch {
-                & $appendLog "Note: Explorer restart scheduled on next sign-in." "INFO"
-            }
-        }
-
-        $progExecution.Value = 100
-
-        $txReport = Get-TransactionReport -Session $txSession
-        if ($failedOps -gt 0 -or ($txReport -and -not $txReport.OverallSuccess)) {
-            & $appendLog "Pipeline completed with errors ($failedOps failed). Review session journal: $($txSession.SessionId)" "WARN"
-            $txtProgressStatus.Text = "Completed with $failedOps failure(s)."
-        } else {
-            & $appendLog "Pipeline execution finished successfully (Session: $($txSession.SessionId))." "SUCCESS"
-            $txtProgressStatus.Text = "Optimization complete."
-        }
-
-        # Update Summary Stats
-        $txtStatTotal.Text = "$totalOps"
-        $txtStatSuccess.Text = "$successOps"
-        $txtStatSkipped.Text = "$skippedOps"
-
-        Start-Sleep -Milliseconds 800
-        & $updateStageView 5
-    }
-
-    $btnApply.Add_Click({
-        param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-        & $applyOptimizationsAction
-    })
-
-    # Wizard Stepper Navigation Buttons (Next / Back)
-    $btnNext.Add_Click({
-        param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-        try {
-            Write-DebloatLog -Message "Navigating from Stage $($script:CurrentStage) with mode $($script:WelcomeMode)..." -Level "INFO" -NoConsole
-            if ($script:CurrentStage -eq 1) {
-                if ($script:WelcomeMode -eq "Recommended") {
-                    # 1. Preset Bloatware Apps: Recommended Safe Defaults
-                    if ($chkCatRecommended) { $chkCatRecommended.IsChecked = $true }
-                    if ($chkCatMinimal) { $chkCatMinimal.IsChecked = $false }
-                    if ($chkCatDeep) { $chkCatDeep.IsChecked = $false }
-                    if ($chkCatOem) { $chkCatOem.IsChecked = $false }
-                    if ($chkCatXbox) { $chkCatXbox.IsChecked = $false }
-                    if ($chkCatMedia) { $chkCatMedia.IsChecked = $false }
-                    & $populateApps
-
-                    # 2. Curated Safe Recommended System Tweaks
-                    if ($chkTelemetry) { $chkTelemetry.IsChecked = $true }
-                    if ($chkBingSearch) { $chkBingSearch.IsChecked = $true }
-                    if ($chkAdvertisingId) { $chkAdvertisingId.IsChecked = $true }
-                    if ($chkActivityHistory) { $chkActivityHistory.IsChecked = $true }
-                    if ($chkTailoredExp) { $chkTailoredExp.IsChecked = $true }
-
-                    if ($chkShowExt) { $chkShowExt.IsChecked = $true }
-                    if ($chkShowHidden) { $chkShowHidden.IsChecked = $true }
-                    if ($chkLaunchToThisPC) { $chkLaunchToThisPC.IsChecked = $true }
-                    if ($chkClassicContextMenu) { $chkClassicContextMenu.IsChecked = $true }
-                    if ($chkHideWidgets) { $chkHideWidgets.IsChecked = $true }
-                    if ($chkHideChat) { $chkHideChat.IsChecked = $true }
-                    if ($chkEndTask) { $chkEndTask.IsChecked = $true }
-                    if ($chkAlignLeft) { $chkAlignLeft.IsChecked = $true }
-                    if ($chkHideOneDriveNav) { $chkHideOneDriveNav.IsChecked = $true }
-                    if ($chkSearchHighlights) { $chkSearchHighlights.IsChecked = $true }
-                    if ($chkStartRecommended) { $chkStartRecommended.IsChecked = $true }
-
-                    if ($chkGameDVR) { $chkGameDVR.IsChecked = $false }
-                    if ($chkDeliveryOpt) { $chkDeliveryOpt.IsChecked = $true }
-                    if ($chkEdgeBackground) { $chkEdgeBackground.IsChecked = $true }
-                    if ($chkScheduledTasks) { $chkScheduledTasks.IsChecked = $true }
-
-                    if ($chkConsumerFeatures) { $chkConsumerFeatures.IsChecked = $true }
-                    if ($chkLockScreenAds) { $chkLockScreenAds.IsChecked = $true }
-                    if ($chkSettingsHome) { $chkSettingsHome.IsChecked = $true }
-                    if ($chkDisableSpotlight) { $chkDisableSpotlight.IsChecked = $false }
-                    if ($chkEdgeAds) { $chkEdgeAds.IsChecked = $false }
-                    if ($chkBackgroundApps) { $chkBackgroundApps.IsChecked = $true }
-                    if ($chkClearStartPins) { $chkClearStartPins.IsChecked = $false }
-                    if ($chkHide3DObjects) { $chkHide3DObjects.IsChecked = $false }
-
-                    if ($chkCopilotPolicy) { $chkCopilotPolicy.IsChecked = $true }
-                    if ($chkCopilotAppx) { $chkCopilotAppx.IsChecked = $false }
-                    if ($chkRecallAI) { $chkRecallAI.IsChecked = $true }
-                    if ($chkEdgeAI) { $chkEdgeAI.IsChecked = $true }
-                    if ($chkPaintAI) { $chkPaintAI.IsChecked = $true }
-                    if ($chkNotepadAI) { $chkNotepadAI.IsChecked = $true }
-
-                    if ($chkCreateRestorePoint) { $chkCreateRestorePoint.IsChecked = $true }
-                    if ($chkRegistrySnapshot) { $chkRegistrySnapshot.IsChecked = $true }
-
-                    # 3. Route to Stage 3 Deployment / Pre-Apply Summary
-                    & $updateLiveImpactSummary
-                    & $updateStageView 3
-                } else {
-                    & $populateApps
-                    & $updateStageView 2
-                }
-            } elseif ($script:CurrentStage -eq 2) {
-                & $updateStageView 3
-            } elseif ($script:CurrentStage -eq 3) {
-                & $applyOptimizationsAction
-            }
-        } catch {
-            Write-DebloatLog -Message "Exception in BtnNext click: $($_.Exception.Message)" -Level "ERROR"
-        }
-    })
-
-    $btnBack.Add_Click({
-        param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-        try {
-            if ($script:CurrentStage -eq 5) {
-                if ($script:CameFromRestoreShortcut) {
-                    $script:CameFromRestoreShortcut = $false
-                    & $updateStageView 1
-                } elseif ($script:WelcomeMode -eq "Recommended") {
-                    & $updateStageView 1
-                } else {
-                    & $updateStageView 2
-                }
-            } elseif ($script:CurrentStage -eq 3) {
-                if ($script:WelcomeMode -eq "Recommended") {
-                    & $updateStageView 1
-                } else {
-                    & $updateStageView 2
-                }
-            } elseif ($script:CurrentStage -gt 1) {
-                & $updateStageView ($script:CurrentStage - 1)
-            }
-        } catch {
-            Write-DebloatLog -Message "Exception in BtnBack click: $($_.Exception.Message)" -Level "ERROR"
-        }
-    })
-
-    # Summary View Buttons
-    $btnRestartExplorer.Add_Click({
-        param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-        Restart-ShellExplorer
-        [System.Windows.MessageBox]::Show("Windows Explorer has been restarted.", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-    })
-
-    $btnOpenLog.Add_Click({
-        param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-        $logFile = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Logs\NHWinDebloater.log"
-        if (Test-Path $logFile) {
-            Start-Process notepad.exe $logFile
-        } else {
-            [System.Windows.MessageBox]::Show("Session log file not found.", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning) | Out-Null
-        }
-    })
-
-    if ($btnOpenBackups) {
-        $btnOpenBackups.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $backupDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups"
-            if (-not (Test-Path $backupDir)) {
-                New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-            }
-            Start-Process explorer.exe -ArgumentList "`"$backupDir`""
-        })
-    }
-
-    # Custom Preset Profile: Export & Import Helpers
-    $invokeExportProfile = {
-        $includeApps = if ($chkExportApps) { [bool]$chkExportApps.IsChecked } else { $true }
-        $includeTweaks = if ($chkExportTweaks) { [bool]$chkExportTweaks.IsChecked } else { $true }
-        $includeOptions = if ($chkExportOptions) { [bool]$chkExportOptions.IsChecked } else { $true }
-
-        if (-not $includeApps -and -not $includeTweaks -and -not $includeOptions) {
-            [System.Windows.MessageBox]::Show("Please select at least one category to export.", "Export Profile", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning) | Out-Null
-            return
-        }
-
-        $selectedApps = [System.Collections.Generic.List[string]]::new()
-        if ($includeApps) {
-            foreach ($cb in $script:AppCheckboxes) {
-                if ($cb.IsChecked) {
-                    $selectedApps.Add([string]$cb.Tag)
-                }
-            }
-        }
-
-        $selectedTweaks = @{}
-        if ($includeTweaks) {
-            $selectedTweaks = @{
-                Telemetry           = [bool]($chkTelemetry -and $chkTelemetry.IsChecked)
-                BingSearch          = [bool]($chkBingSearch -and $chkBingSearch.IsChecked)
-                AdvertisingId       = [bool]($chkAdvertisingId -and $chkAdvertisingId.IsChecked)
-                ActivityHistory     = [bool]($chkActivityHistory -and $chkActivityHistory.IsChecked)
-                TailoredExp         = [bool]($chkTailoredExp -and $chkTailoredExp.IsChecked)
-                ShowExt             = [bool]($chkShowExt -and $chkShowExt.IsChecked)
-                ShowHidden          = [bool]($chkShowHidden -and $chkShowHidden.IsChecked)
-                ExplorerThisPC      = [bool]($chkLaunchToThisPC -and $chkLaunchToThisPC.IsChecked)
-                LaunchToThisPC      = [bool]($chkLaunchToThisPC -and $chkLaunchToThisPC.IsChecked)
-                ClassicContextMenu  = [bool]($chkClassicContextMenu -and $chkClassicContextMenu.IsChecked)
-                HideWidgets         = [bool]($chkHideWidgets -and $chkHideWidgets.IsChecked)
-                HideChat            = [bool]($chkHideChat -and $chkHideChat.IsChecked)
-                EnableEndTask       = [bool]($chkEndTask -and $chkEndTask.IsChecked)
-                AlignLeft           = [bool]($chkAlignLeft -and $chkAlignLeft.IsChecked)
-                HideOneDriveNav     = [bool]($chkHideOneDriveNav -and $chkHideOneDriveNav.IsChecked)
-                HideGalleryNav      = [bool]($chkHideGalleryNav -and $chkHideGalleryNav.IsChecked)
-                ClearStartPins      = [bool]($chkClearStartPins -and $chkClearStartPins.IsChecked)
-                Hide3DObjects       = [bool]($chkHide3DObjects -and $chkHide3DObjects.IsChecked)
-                SearchHighlights    = [bool]($chkSearchHighlights -and $chkSearchHighlights.IsChecked)
-                StartRecommended    = [bool]($chkStartRecommended -and $chkStartRecommended.IsChecked)
-                CompactExplorer     = [bool]($chkCompactExplorer -and $chkCompactExplorer.IsChecked)
-                Multitasking        = [bool]($chkMultitasking -and $chkMultitasking.IsChecked)
-                SnapFlyout          = [bool]($chkSnapFlyout -and $chkSnapFlyout.IsChecked)
-                GameDVR             = [bool]($chkGameDVR -and $chkGameDVR.IsChecked)
-                DeliveryOpt         = [bool]($chkDeliveryOpt -and $chkDeliveryOpt.IsChecked)
-                EdgeBackground      = [bool]($chkEdgeBackground -and $chkEdgeBackground.IsChecked)
-                ScheduledTasks      = [bool]($chkScheduledTasks -and $chkScheduledTasks.IsChecked)
-                ConsumerFeatures    = [bool]($chkConsumerFeatures -and $chkConsumerFeatures.IsChecked)
-                LockScreenAds       = [bool]($chkLockScreenAds -and $chkLockScreenAds.IsChecked)
-                MousePrecision      = [bool]($chkMousePrecision -and $chkMousePrecision.IsChecked)
-                StickyKeys          = [bool]($chkStickyKeys -and $chkStickyKeys.IsChecked)
-                StorageSense        = [bool]($chkStorageSense -and $chkStorageSense.IsChecked)
-                SettingsHome        = [bool]($chkSettingsHome -and $chkSettingsHome.IsChecked)
-                DisableSpotlight    = [bool]($chkDisableSpotlight -and $chkDisableSpotlight.IsChecked)
-                EdgeAds             = [bool]($chkEdgeAds -and $chkEdgeAds.IsChecked)
-                BackgroundApps      = [bool]($chkBackgroundApps -and $chkBackgroundApps.IsChecked)
-                CopilotPolicy       = [bool]($chkCopilotPolicy -and $chkCopilotPolicy.IsChecked)
-                CopilotAppx         = [bool]($chkCopilotAppx -and $chkCopilotAppx.IsChecked)
-                RecallAI            = [bool]($chkRecallAI -and $chkRecallAI.IsChecked)
-                EdgeAI              = [bool]($chkEdgeAI -and $chkEdgeAI.IsChecked)
-                PaintAI             = [bool]($chkPaintAI -and $chkPaintAI.IsChecked)
-                NotepadAI           = [bool]($chkNotepadAI -and $chkNotepadAI.IsChecked)
-            }
-        }
-
-        if ($includeOptions) {
-            $scopeOpt = if ($radioScopeCurrentUser -and $radioScopeCurrentUser.IsChecked) { "CurrentUser" } elseif ($radioScopeDefaultUser -and $radioScopeDefaultUser.IsChecked) { "DefaultUser" } else { "AllUsers" }
-            $selectedTweaks["OptionTargetScope"] = $scopeOpt
-            $selectedTweaks["OptionCreateRestorePoint"] = [bool]($chkCreateRestorePoint -and $chkCreateRestorePoint.IsChecked)
-        }
-
-        $sfd = [Microsoft.Win32.SaveFileDialog]::new()
-        $sfd.Filter = "Debloat Preset Profile (*.json)|*.json"
-        $sfd.FileName = "NHWinDebloater_CustomPreset.json"
-        $sfd.Title = "Export Custom Debloat Preset Profile"
-
-        if ($sfd.ShowDialog() -eq $true) {
-            try {
-                Export-DebloatProfile -FilePath $sfd.FileName -ProfileName "Custom Preset Profile" -SelectedApps $selectedApps.ToArray() -SelectedTweaks $selectedTweaks -AppVersion $script:AppVersion | Out-Null
-                [System.Windows.MessageBox]::Show("Preset profile exported successfully to:`n$($sfd.FileName)", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-            } catch {
-                [System.Windows.MessageBox]::Show("Failed to export preset profile:`n$($_.Exception.Message)", "Export Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
-            }
-        }
-    }
-
-    $invokeImportProfile = {
-        $ofd = [Microsoft.Win32.OpenFileDialog]::new()
-        $ofd.Filter = "Debloat Preset Profile (*.json)|*.json|All Files (*.*)|*.*"
-        $ofd.Title = "Import Custom Debloat Preset Profile"
-
-        if ($ofd.ShowDialog() -eq $true) {
-            try {
-                $imported = Import-DebloatProfile -FilePath $ofd.FileName
-
-                # Update Apps Checkboxes
-                $appLookup = @{}
-                foreach ($app in $imported.SelectedApps) {
-                    $appLookup[$app] = $true
-                }
-                foreach ($cb in $script:AppCheckboxes) {
-                    $appId = [string]$cb.Tag
-                    $cb.IsChecked = ($null -ne $appLookup[$appId])
-                }
-
-                # Update Tweaks & Options Checkboxes
-                $t = $imported.SelectedTweaks
-                if ($t) {
-                    if ($chkTelemetry -and $t.ContainsKey("Telemetry")) { $chkTelemetry.IsChecked = [bool]$t["Telemetry"] }
-                    if ($chkBingSearch -and $t.ContainsKey("BingSearch")) { $chkBingSearch.IsChecked = [bool]$t["BingSearch"] }
-                    if ($chkAdvertisingId -and $t.ContainsKey("AdvertisingId")) { $chkAdvertisingId.IsChecked = [bool]$t["AdvertisingId"] }
-                    if ($chkActivityHistory -and $t.ContainsKey("ActivityHistory")) { $chkActivityHistory.IsChecked = [bool]$t["ActivityHistory"] }
-                    if ($chkTailoredExp -and $t.ContainsKey("TailoredExp")) { $chkTailoredExp.IsChecked = [bool]$t["TailoredExp"] }
-                    if ($chkShowExt -and $t.ContainsKey("ShowExt")) { $chkShowExt.IsChecked = [bool]$t["ShowExt"] }
-                    if ($chkShowHidden -and $t.ContainsKey("ShowHidden")) { $chkShowHidden.IsChecked = [bool]$t["ShowHidden"] }
-                    if ($chkLaunchToThisPC -and $t.ContainsKey("LaunchToThisPC")) { $chkLaunchToThisPC.IsChecked = [bool]$t["LaunchToThisPC"] }
-                    elseif ($chkLaunchToThisPC -and $t.ContainsKey("ExplorerThisPC")) { $chkLaunchToThisPC.IsChecked = [bool]$t["ExplorerThisPC"] }
-                    if ($chkClassicContextMenu -and $t.ContainsKey("ClassicContextMenu")) { $chkClassicContextMenu.IsChecked = [bool]$t["ClassicContextMenu"] }
-                    if ($chkHideWidgets -and $t.ContainsKey("HideWidgets")) { $chkHideWidgets.IsChecked = [bool]$t["HideWidgets"] }
-                    if ($chkHideChat -and $t.ContainsKey("HideChat")) { $chkHideChat.IsChecked = [bool]$t["HideChat"] }
-                    if ($chkEndTask -and $t.ContainsKey("EnableEndTask")) { $chkEndTask.IsChecked = [bool]$t["EnableEndTask"] }
-                    if ($chkAlignLeft -and $t.ContainsKey("AlignLeft")) { $chkAlignLeft.IsChecked = [bool]$t["AlignLeft"] }
-                    if ($chkHideOneDriveNav -and $t.ContainsKey("HideOneDriveNav")) { $chkHideOneDriveNav.IsChecked = [bool]$t["HideOneDriveNav"] }
-                    if ($chkHideGalleryNav -and $t.ContainsKey("HideGalleryNav")) { $chkHideGalleryNav.IsChecked = [bool]$t["HideGalleryNav"] }
-                    if ($chkClearStartPins -and $t.ContainsKey("ClearStartPins")) { $chkClearStartPins.IsChecked = [bool]$t["ClearStartPins"] }
-                    if ($chkHide3DObjects -and $t.ContainsKey("Hide3DObjects")) { $chkHide3DObjects.IsChecked = [bool]$t["Hide3DObjects"] }
-                    if ($chkSearchHighlights -and $t.ContainsKey("SearchHighlights")) { $chkSearchHighlights.IsChecked = [bool]$t["SearchHighlights"] }
-                    if ($chkStartRecommended -and $t.ContainsKey("StartRecommended")) { $chkStartRecommended.IsChecked = [bool]$t["StartRecommended"] }
-                    if ($chkCompactExplorer -and $t.ContainsKey("CompactExplorer")) { $chkCompactExplorer.IsChecked = [bool]$t["CompactExplorer"] }
-                    if ($chkMultitasking -and $t.ContainsKey("Multitasking")) { $chkMultitasking.IsChecked = [bool]$t["Multitasking"] }
-                    if ($chkSnapFlyout -and $t.ContainsKey("SnapFlyout")) { $chkSnapFlyout.IsChecked = [bool]$t["SnapFlyout"] }
-                    if ($chkGameDVR -and $t.ContainsKey("GameDVR")) { $chkGameDVR.IsChecked = [bool]$t["GameDVR"] }
-                    if ($chkDeliveryOpt -and $t.ContainsKey("DeliveryOpt")) { $chkDeliveryOpt.IsChecked = [bool]$t["DeliveryOpt"] }
-                    if ($chkEdgeBackground -and $t.ContainsKey("EdgeBackground")) { $chkEdgeBackground.IsChecked = [bool]$t["EdgeBackground"] }
-                    if ($chkScheduledTasks -and $t.ContainsKey("ScheduledTasks")) { $chkScheduledTasks.IsChecked = [bool]$t["ScheduledTasks"] }
-                    if ($chkConsumerFeatures -and $t.ContainsKey("ConsumerFeatures")) { $chkConsumerFeatures.IsChecked = [bool]$t["ConsumerFeatures"] }
-                    if ($chkLockScreenAds -and $t.ContainsKey("LockScreenAds")) { $chkLockScreenAds.IsChecked = [bool]$t["LockScreenAds"] }
-                    if ($chkMousePrecision -and $t.ContainsKey("MousePrecision")) { $chkMousePrecision.IsChecked = [bool]$t["MousePrecision"] }
-                    if ($chkStickyKeys -and $t.ContainsKey("StickyKeys")) { $chkStickyKeys.IsChecked = [bool]$t["StickyKeys"] }
-                    if ($chkStorageSense -and $t.ContainsKey("StorageSense")) { $chkStorageSense.IsChecked = [bool]$t["StorageSense"] }
-                    if ($chkSettingsHome -and $t.ContainsKey("SettingsHome")) { $chkSettingsHome.IsChecked = [bool]$t["SettingsHome"] }
-                    if ($chkDisableSpotlight -and $t.ContainsKey("DisableSpotlight")) { $chkDisableSpotlight.IsChecked = [bool]$t["DisableSpotlight"] }
-                    if ($chkEdgeAds -and $t.ContainsKey("EdgeAds")) { $chkEdgeAds.IsChecked = [bool]$t["EdgeAds"] }
-                    if ($chkBackgroundApps -and $t.ContainsKey("BackgroundApps")) { $chkBackgroundApps.IsChecked = [bool]$t["BackgroundApps"] }
-                    if ($chkCopilotPolicy -and $t.ContainsKey("CopilotPolicy")) { $chkCopilotPolicy.IsChecked = [bool]$t["CopilotPolicy"] }
-                    if ($chkCopilotAppx -and $t.ContainsKey("CopilotAppx")) { $chkCopilotAppx.IsChecked = [bool]$t["CopilotAppx"] }
-                    if ($chkRecallAI -and $t.ContainsKey("RecallAI")) { $chkRecallAI.IsChecked = [bool]$t["RecallAI"] }
-                    if ($chkEdgeAI -and $t.ContainsKey("EdgeAI")) { $chkEdgeAI.IsChecked = [bool]$t["EdgeAI"] }
-                    if ($chkPaintAI -and $t.ContainsKey("PaintAI")) { $chkPaintAI.IsChecked = [bool]$t["PaintAI"] }
-                    if ($chkNotepadAI -and $t.ContainsKey("NotepadAI")) { $chkNotepadAI.IsChecked = [bool]$t["NotepadAI"] }
-                    if ($t.ContainsKey("OptionTargetScope")) {
-                        switch ($t["OptionTargetScope"]) {
-                            "CurrentUser" { if ($radioScopeCurrentUser) { $radioScopeCurrentUser.IsChecked = $true } }
-                            "DefaultUser" { if ($radioScopeDefaultUser) { $radioScopeDefaultUser.IsChecked = $true } }
-                            default       { if ($radioScopeAllUsers) { $radioScopeAllUsers.IsChecked = $true } }
-                        }
-                    }
-                    if ($t.ContainsKey("OptionCreateRestorePoint")) {
-                        $rpVal = [bool]$t["OptionCreateRestorePoint"]
-                        if ($chkCreateRestorePoint) { $chkCreateRestorePoint.IsChecked = $rpVal }
-                        if ($chkPrefRestorePoint) { $chkPrefRestorePoint.IsChecked = $rpVal }
-                    }
-                }
-
-                & $syncPrivacyDropdownFromTweaks
-                & $syncShellDropdownFromTweaks
-                & $syncGamingDropdownFromTweaks
-                & $syncExtrasDropdownFromTweaks
-                & $syncAIDropdownFromTweaks
-                & $syncFeaturesDropdownFromTweaks
-                & $updateLiveImpactSummary
-                & $updateStageView 2
-
-                [System.Windows.MessageBox]::Show("Preset profile '$($imported.ProfileName)' loaded successfully!`n$($imported.SelectedApps.Count) Apps and $($imported.SelectedTweaks.Count) Tweaks configured.", "NH Win Debloater", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-            } catch {
-                [System.Windows.MessageBox]::Show("Failed to import preset profile:`n$($_.Exception.Message)", "Import Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
-            }
-        }
-    }
-
-    # Selective Scope Helpers & Handlers
-    $getSelectedRestoreCategories = {
-        $cats = [System.Collections.Generic.List[string]]::new()
-        if ($chkRestoreScopePrivacy -and $chkRestoreScopePrivacy.IsChecked) { $cats.Add("Privacy") }
-        if ($chkRestoreScopeShell -and $chkRestoreScopeShell.IsChecked) { $cats.Add("Shell") }
-        if ($chkRestoreScopeGaming -and $chkRestoreScopeGaming.IsChecked) { $cats.Add("Gaming") }
-        if ($chkRestoreScopeAI -and $chkRestoreScopeAI.IsChecked) { $cats.Add("AI") }
-        if ($chkRestoreScopeExtras -and $chkRestoreScopeExtras.IsChecked) { $cats.Add("Extras") }
-        return $cats.ToArray()
-    }
-
-    $updateSelectiveScopeSummary = {
-        if (-not $txtToggleSelectiveRestoreText) { return }
-        $tweakCount = 0
-        @($chkRestoreScopePrivacy, $chkRestoreScopeShell, $chkRestoreScopeGaming, $chkRestoreScopeAI, $chkRestoreScopeExtras) |
-            ForEach-Object { if ($_ -and $_.IsChecked) { $tweakCount++ } }
-        $appsChecked = [bool]($chkRestoreScopeApps -and $chkRestoreScopeApps.IsChecked)
-
-        if ($appsChecked -and $tweakCount -eq 5) {
-            $txtToggleSelectiveRestoreText.Text = "Scope: All Tweaks & Apps"
-        } elseif (-not $appsChecked -and $tweakCount -eq 5) {
-            $txtToggleSelectiveRestoreText.Text = "Scope: Tweaks Only (5/5)"
-        } elseif ($appsChecked -and $tweakCount -eq 0) {
-            $txtToggleSelectiveRestoreText.Text = "Scope: Apps Only"
-        } elseif (-not $appsChecked -and $tweakCount -eq 0) {
-            $txtToggleSelectiveRestoreText.Text = "Scope: None Selected"
-        } elseif ($appsChecked) {
-            $txtToggleSelectiveRestoreText.Text = "Scope: Apps + $tweakCount Categories"
-        } else {
-            $txtToggleSelectiveRestoreText.Text = "Scope: $tweakCount Categories"
-        }
-    }
-
-    @($chkRestoreScopeApps, $chkRestoreScopePrivacy, $chkRestoreScopeShell, $chkRestoreScopeGaming, $chkRestoreScopeAI, $chkRestoreScopeExtras) |
-        ForEach-Object {
-            if ($_) {
-                $_.Add_Checked({ & $updateSelectiveScopeSummary })
-                $_.Add_Unchecked({ & $updateSelectiveScopeSummary })
-            }
-        }
-
-    if ($btnRestoreScopeTweaksOnly) {
-        $btnRestoreScopeTweaksOnly.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkRestoreScopeApps) { $chkRestoreScopeApps.IsChecked = $false }
-            if ($chkRestoreScopePrivacy) { $chkRestoreScopePrivacy.IsChecked = $true }
-            if ($chkRestoreScopeShell) { $chkRestoreScopeShell.IsChecked = $true }
-            if ($chkRestoreScopeGaming) { $chkRestoreScopeGaming.IsChecked = $true }
-            if ($chkRestoreScopeAI) { $chkRestoreScopeAI.IsChecked = $true }
-            if ($chkRestoreScopeExtras) { $chkRestoreScopeExtras.IsChecked = $true }
-            & $updateSelectiveScopeSummary
-        })
-    }
-
-    if ($btnRestoreScopeAppsOnly) {
-        $btnRestoreScopeAppsOnly.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($chkRestoreScopeApps) { $chkRestoreScopeApps.IsChecked = $true }
-            if ($chkRestoreScopePrivacy) { $chkRestoreScopePrivacy.IsChecked = $false }
-            if ($chkRestoreScopeShell) { $chkRestoreScopeShell.IsChecked = $false }
-            if ($chkRestoreScopeGaming) { $chkRestoreScopeGaming.IsChecked = $false }
-            if ($chkRestoreScopeAI) { $chkRestoreScopeAI.IsChecked = $false }
-            if ($chkRestoreScopeExtras) { $chkRestoreScopeExtras.IsChecked = $false }
-            & $updateSelectiveScopeSummary
-        })
-    }
-
-    if ($btnRestoreScopeAll) {
-        $btnRestoreScopeAll.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkRestoreScopeApps, $chkRestoreScopePrivacy, $chkRestoreScopeShell, $chkRestoreScopeGaming, $chkRestoreScopeAI, $chkRestoreScopeExtras) |
-                ForEach-Object { if ($_) { $_.IsChecked = $true } }
-            & $updateSelectiveScopeSummary
-        })
-    }
-
-    if ($btnRestoreScopeClear) {
-        $btnRestoreScopeClear.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            @($chkRestoreScopeApps, $chkRestoreScopePrivacy, $chkRestoreScopeShell, $chkRestoreScopeGaming, $chkRestoreScopeAI, $chkRestoreScopeExtras) |
-                ForEach-Object { if ($_) { $_.IsChecked = $false } }
-            & $updateSelectiveScopeSummary
-        })
-    }
-
-    # Registry Snapshot Rollback Handlers
-    if ($btnRefreshSnapshots) {
-        $btnRefreshSnapshots.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $refreshSnapshotsList
-        })
-    }
-
-    if ($btnPreviewSnapshot) {
-        $btnPreviewSnapshot.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $selected = & $getSnapshotFromItem $cboRegistrySnapshots.SelectedItem
-            $categories = & $getSelectedRestoreCategories
-            $includeApps = [bool]($chkRestoreScopeApps -and $chkRestoreScopeApps.IsChecked)
-
-            if ($categories.Count -eq 0 -and -not $includeApps) {
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = "Please select at least one component in the restore scope."
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::Coral
-                }
-                return
-            }
-
-            if ($categories.Count -gt 0 -and (-not $selected -or -not $selected.FilePath)) {
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = "Please select a valid snapshot to preview registry tweaks."
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::Coral
-                }
-                return
-            }
-
-            try {
-                $regCount = 0
-                if ($categories.Count -gt 0) {
-                    $results = Restore-RegistrySnapshot -SnapshotPath $selected.FilePath -Categories $categories -WhatIf
-                    $regCount = $results.Count
-                }
-                $appCount = if ($includeApps) { 6 } else { 0 }
-
-                $msg = ""
-                if ($regCount -gt 0 -and $appCount -gt 0) {
-                    $msg = "Dry-Run Preview: $regCount registry keys ($($categories.Count) categories) and $appCount built-in apps eligible for restore."
-                } elseif ($regCount -gt 0) {
-                    $msg = "Dry-Run Preview: $regCount registry keys ($($categories.Count) categories) would be restored from $($selected.FileName)."
-                } elseif ($appCount -gt 0) {
-                    $msg = "Dry-Run Preview: $appCount built-in applications eligible for reinstallation (Store, Calculator, Notepad, Paint, Photos, Terminal)."
-                } else {
-                    $msg = "Dry-Run Preview: 0 matching keys found in $($selected.FileName) for selected categories."
-                }
-
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = $msg
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::MediumAquamarine
-                }
-                Write-DebloatLog -Message $msg -Level "PREVIEW" -NoConsole
-            } catch {
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = "Preview Error: $($_.Exception.Message)"
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::Coral
-                }
-                Write-DebloatLog -Message "Preview Error: $($_.Exception.Message)" -Level "ERROR" -NoConsole
-            }
-        })
-    }
-
-    if ($btnRestoreSelective) {
-        $btnRestoreSelective.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $selected = & $getSnapshotFromItem $cboRegistrySnapshots.SelectedItem
-            $categories = & $getSelectedRestoreCategories
-            $includeApps = [bool]($chkRestoreScopeApps -and $chkRestoreScopeApps.IsChecked)
-
-            if ($categories.Count -eq 0 -and -not $includeApps) {
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = "Please select at least one component in the restore scope (Apps or Tweak Categories)."
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::Coral
-                }
-                return
-            }
-
-            if ($categories.Count -gt 0 -and (-not $selected -or -not $selected.FilePath)) {
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = "Please select a valid snapshot to restore tweaks from."
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::Coral
-                }
-                return
-            }
-
-            $scopeSummary = [System.Collections.Generic.List[string]]::new()
-            if ($categories.Count -gt 0) {
-                $scopeSummary.Add("Registry Categories: $($categories -join ', ') (from $($selected.FileName))")
-            }
-            if ($includeApps) {
-                $scopeSummary.Add("Built-in Applications (Store, Calculator, Notepad, Paint, Photos, Terminal)")
-            }
-
-            $confirmMsg = "Are you sure you want to run Selective Restore with the following scope?`n`n" +
-                          ($scopeSummary | ForEach-Object { "- $_" } | Out-String).Trim() +
-                          "`n`nThis will revert only the selected components."
-
-            $confirm = [System.Windows.MessageBox]::Show($confirmMsg, "Confirm Selective Restore", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question)
-            if ($confirm -ne [System.Windows.MessageBoxResult]::Yes) {
-                return
-            }
-
-            try {
-                $regResultsCount = 0
-                if ($categories.Count -gt 0) {
-                    $results = Restore-RegistrySnapshot -SnapshotPath $selected.FilePath -Categories $categories
-                    $regResultsCount = $results.Count
-                }
-
-                $appsInstalledCount = 0
-                if ($includeApps) {
-                    @("Store", "Calculator", "Notepad", "Paint", "Photos", "Terminal") | ForEach-Object {
-                        $appRes = Install-CommonWindowsApp -AppName $_
-                        if ($appRes.Status -eq "Success") { $appsInstalledCount++ }
-                    }
-                }
-
-                $statusMsg = "Selective Restore Complete: Restored $regResultsCount registry keys"
-                if ($includeApps) {
-                    $statusMsg += " and processed built-in apps ($appsInstalledCount reinstalled)"
-                }
-                $statusMsg += "."
-
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = $statusMsg
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::MediumAquamarine
-                }
-                Write-DebloatLog -Message $statusMsg -Level "SUCCESS" -NoConsole
-
-                [System.Windows.MessageBox]::Show("$statusMsg`n`nRestarting Explorer or rebooting your PC is recommended to apply changes.", "Selective Restore Complete", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-            } catch {
-                if ($txtRestoreStatus) {
-                    $txtRestoreStatus.Text = "Restore Error: $($_.Exception.Message)"
-                    $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::Coral
-                }
-                Write-DebloatLog -Message "Selective Restore Error: $($_.Exception.Message)" -Level "ERROR" -NoConsole
-            }
-        })
-    }
-
-    if ($btnRestoreSnapshot) {
-        $btnRestoreSnapshot.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $selected = & $getSnapshotFromItem $cboRegistrySnapshots.SelectedItem
-            if (-not $selected -or -not $selected.FilePath) {
-                if ($txtRestoreStatus) { $txtRestoreStatus.Text = "Please select a valid snapshot to restore." }
-                return
-            }
-
-            $confirm = [System.Windows.MessageBox]::Show("Are you sure you want to restore registry snapshot:`n$($selected.FileName)?`n`nThis will overwrite current registry policies with the values saved in this backup.", "Confirm Registry Rollback", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question)
-            if ($confirm -eq [System.Windows.MessageBoxResult]::Yes) {
-                try {
-                    $results = Restore-RegistrySnapshot -SnapshotPath $selected.FilePath
-                    if ($txtRestoreStatus) {
-                        $txtRestoreStatus.Text = "Successfully restored $($results.Count) registry values from $($selected.FileName)."
-                        $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::MediumAquamarine
-                    }
-                    Write-DebloatLog -Message "1-Click Rollback executed: restored $($results.Count) registry values from $($selected.FileName)" -Level "SUCCESS" -NoConsole
-                    [System.Windows.MessageBox]::Show("Registry snapshot restored successfully ($($results.Count) entries updated).`nRestarting Explorer or rebooting your PC is recommended to apply changes.", "Rollback Complete", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-                } catch {
-                    if ($txtRestoreStatus) {
-                        $txtRestoreStatus.Text = "Restore Error: $($_.Exception.Message)"
-                        $txtRestoreStatus.Foreground = [System.Windows.Media.Brushes]::Coral
-                    }
-                    Write-DebloatLog -Message "Rollback Error for $($selected.FileName): $($_.Exception.Message)" -Level "ERROR" -NoConsole
-                }
-            }
-        })
-    }
-
-    # App Reinstall Modal Open/Close & Execution
-    $openReinstallModal = {
-        if ($modalReinstallApps) {
-            $modalReinstallApps.Visibility = [System.Windows.Visibility]::Visible
-            if ($txtReinstallLog) {
-                $txtReinstallLog.Text = "Ready. Select applications to reinstall and click 'Reinstall Selected'."
-            }
-        }
-    }
-
-    if ($btnActionReinstallApps) {
-        $btnActionReinstallApps.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            & $openReinstallModal
-        })
-    }
-
-    if ($btnStage5ReinstallApps) {
-        $btnStage5ReinstallApps.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $openReinstallModal
-        })
-    }
-
-    $closeReinstallModal = {
-        if ($modalReinstallApps) {
-            $modalReinstallApps.Visibility = [System.Windows.Visibility]::Collapsed
-        }
-    }
-
-    if ($btnCloseReinstallModal) {
-        $btnCloseReinstallModal.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $closeReinstallModal
-        })
-    }
-
-    if ($btnCloseReinstallModalBottom) {
-        $btnCloseReinstallModalBottom.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            & $closeReinstallModal
-        })
-    }
-
-    if ($btnExecuteReinstallApps) {
-        $btnExecuteReinstallApps.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $appsToReinstall = [System.Collections.Generic.List[string]]::new()
-            if ($chkReinstallStore -and $chkReinstallStore.IsChecked) { $appsToReinstall.Add("Store") }
-            if ($chkReinstallCalculator -and $chkReinstallCalculator.IsChecked) { $appsToReinstall.Add("Calculator") }
-            if ($chkReinstallNotepad -and $chkReinstallNotepad.IsChecked) { $appsToReinstall.Add("Notepad") }
-            if ($chkReinstallPaint -and $chkReinstallPaint.IsChecked) { $appsToReinstall.Add("Paint") }
-            if ($chkReinstallPhotos -and $chkReinstallPhotos.IsChecked) { $appsToReinstall.Add("Photos") }
-            if ($chkReinstallTerminal -and $chkReinstallTerminal.IsChecked) { $appsToReinstall.Add("Terminal") }
-
-            if ($appsToReinstall.Count -eq 0) {
-                if ($txtReinstallLog) { $txtReinstallLog.Text = "No apps selected. Please tick at least one application." }
-                return
-            }
-
-            $isDryRun = [bool]($chkReinstallDryRun -and $chkReinstallDryRun.IsChecked)
-            $logBuilder = [System.Text.StringBuilder]::new()
-            $modeTag = if ($isDryRun) { "[PREVIEW / DRY-RUN]" } else { "[INSTALLING]" }
-            $logBuilder.AppendLine("$modeTag Starting reinstallation for $($appsToReinstall.Count) selected apps...") | Out-Null
-            Write-DebloatLog -Message "$modeTag Starting reinstallation for $($appsToReinstall.Count) selected apps..." -Level (if ($isDryRun) { "PREVIEW" } else { "INFO" }) -NoConsole
-
-            foreach ($appName in $appsToReinstall) {
-                $logBuilder.AppendLine(" -> Processing: $appName...") | Out-Null
-                if ($txtReinstallLog) { $txtReinstallLog.Text = $logBuilder.ToString() }
-
-                $res = Install-CommonWindowsApp -AppName $appName -WhatIf:$isDryRun
-                $logBuilder.AppendLine("    [$($res.Status)] $($res.DisplayName): $($res.Message)") | Out-Null
-                $logLevel = if ($res.Status -eq "Success") { "SUCCESS" } elseif ($res.Status -eq "Warning" -or $res.Status -eq "Preview") { "PREVIEW" } else { "ERROR" }
-                Write-DebloatLog -Message "[$($res.Status)] Reinstall $($res.DisplayName): $($res.Message)" -Level $logLevel -NoConsole
-            }
-
-            $logBuilder.AppendLine("Reinstallation task finished.") | Out-Null
-            if ($txtReinstallLog) { $txtReinstallLog.Text = $logBuilder.ToString() }
-            Write-DebloatLog -Message "App reinstallation task finished." -Level (if ($isDryRun) { "PREVIEW" } else { "SUCCESS" }) -NoConsole
-        })
-    }
-
-    $btnFinish.Add_Click({
-        param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-        $window.Close()
-    })
-
-    # Window Close Control
-    $btnClose = $window.FindName("BtnClose")
-    if ($btnClose) {
-        $btnClose.Add_Click({ $window.Close() })
-    }
-
-    # Top Integrated Canvas Controls: Heart Support, Settings (Preferences), Quick Actions Menu, Close
-    $btnSupport = $window.FindName("BtnSupport")
-    $popupSupport = $window.FindName("PopupSupport")
-    $btnSupportOneTime = $window.FindName("BtnSupportOneTime")
-    $btnSupportMonthly = $window.FindName("BtnSupportMonthly")
-
-    if ($btnSupport -and $popupSupport) {
-        $btnSupport.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $popupSupport.IsOpen = -not $popupSupport.IsOpen
-        })
-    }
-    if ($btnSupportOneTime) {
-        $btnSupportOneTime.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            [System.Diagnostics.Process]::Start("https://rzp.io/rzp/nh-win-debloater") | Out-Null
-            if ($popupSupport) { $popupSupport.IsOpen = $false }
-        })
-    }
-    if ($btnSupportMonthly) {
-        $btnSupportMonthly.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            [System.Diagnostics.Process]::Start("https://rzp.io/rzp/j9CGaaRR") | Out-Null
-            if ($popupSupport) { $popupSupport.IsOpen = $false }
-        })
-    }
-
-    # Preferences Modal & Theme Switcher
-    $btnPreferences = $window.FindName("BtnPreferences")
-    $modalPreferences = $window.FindName("ModalPreferences")
-    $btnClosePreferencesX = $window.FindName("BtnClosePreferencesX")
-    $btnClosePreferences = $window.FindName("BtnClosePreferences")
-    $radioThemeAuto = $window.FindName("RadioThemeAuto")
-    $radioThemeDark = $window.FindName("RadioThemeDark")
-    $radioThemeLight = $window.FindName("RadioThemeLight")
-
-    $applyTheme = {
-        param([string]$ThemeMode)
-        $isLight = $false
-        if ($ThemeMode -eq "Auto") {
-            try {
-                $reg = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" -Name "AppsUseLightTheme" -ErrorAction SilentlyContinue
-                if ($reg -and $reg.AppsUseLightTheme -eq 1) { $isLight = $true }
-            } catch {}
-        } elseif ($ThemeMode -eq "Light") {
-            $isLight = $true
-        }
-
-        $bc = [System.Windows.Media.BrushConverter]::new()
-        if ($isLight) {
-            $window.Resources["BgDark"] = $bc.ConvertFromString("#F8FAFC")
-            $window.Resources["SurfaceCard"] = $bc.ConvertFromString("#FFFFFF")
-            $window.Resources["SurfaceElevated"] = $bc.ConvertFromString("#F1F5F9")
-            $window.Resources["CardBorder"] = $bc.ConvertFromString("#CBD5E1")
-            $window.Resources["TextPrimary"] = $bc.ConvertFromString("#0F172A")
-            $window.Resources["TextSecondary"] = $bc.ConvertFromString("#475569")
-        } else {
-            $window.Resources["BgDark"] = $bc.ConvertFromString("#0B0F17")
-            $window.Resources["SurfaceCard"] = $bc.ConvertFromString("#131926")
-            $window.Resources["SurfaceElevated"] = $bc.ConvertFromString("#1A2234")
-            $window.Resources["CardBorder"] = $bc.ConvertFromString("#232D42")
-            $window.Resources["TextPrimary"] = $bc.ConvertFromString("#F8FAFC")
-            $window.Resources["TextSecondary"] = $bc.ConvertFromString("#94A3B8")
-        }
-    }
-
-    if ($btnPreferences -and $modalPreferences) {
-        $btnPreferences.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalPreferences.Visibility = [System.Windows.Visibility]::Visible
-        })
-    }
-    if ($btnClosePreferencesX) {
-        $btnClosePreferencesX.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalPreferences.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($btnClosePreferences) {
-        $btnClosePreferences.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalPreferences.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($radioThemeAuto) { $radioThemeAuto.Add_Click({ & $applyTheme "Auto" }) }
-    if ($radioThemeDark) { $radioThemeDark.Add_Click({ & $applyTheme "Dark" }) }
-    if ($radioThemeLight) { $radioThemeLight.Add_Click({ & $applyTheme "Light" }) }
-
-    # Preferences Safety & Behavior Checkboxes Wiring
-    if ($chkPrefRestorePoint) {
-        $syncPrefRestorePoint = {
-            if ($chkCreateRestorePoint) {
-                $chkCreateRestorePoint.IsChecked = [bool]$chkPrefRestorePoint.IsChecked
-            }
-        }
-        $chkPrefRestorePoint.Add_Checked($syncPrefRestorePoint)
-        $chkPrefRestorePoint.Add_Unchecked($syncPrefRestorePoint)
-    }
-    if ($chkPrefRippleEffects) {
-        $syncPrefRipple = {
-            $window.Resources["RippleVisibility"] = if ($chkPrefRippleEffects.IsChecked) {
-                [System.Windows.Visibility]::Visible
-            } else {
-                [System.Windows.Visibility]::Collapsed
-            }
-        }
-        $chkPrefRippleEffects.Add_Checked($syncPrefRipple)
-        $chkPrefRippleEffects.Add_Unchecked($syncPrefRipple)
-    }
-
-    # Multi-Language Engine Wiring
-    $cmbLanguage = $window.FindName("CmbLanguage")
-    $translationsPath = Join-Path $ProjectRoot "src\UI\Translations.json"
-    $translationsObj = $null
-    if (Test-Path $translationsPath) {
-        try {
-            $translationsJson = Get-Content -Path $translationsPath -Raw -Encoding UTF8
-            $translationsObj = ConvertFrom-Json $translationsJson
-        } catch {
-            $translationsObj = $null
-        }
-    }
-
-    $applyLanguage = {
-        param([string]$langCode)
-
-        $code = if ($langCode -eq "auto") {
-            $sysLang = (Get-Culture).Name
-            if ($translationsObj -and ($translationsObj.PSObject.Properties.Name -contains $sysLang)) { $sysLang } else { "en-US" }
-        } else {
-            $langCode
-        }
-
-        $t = $null
-        if ($translationsObj -and ($translationsObj.PSObject.Properties.Name -contains $code)) {
-            $t = $translationsObj.$code
-        } elseif ($translationsObj -and ($translationsObj.PSObject.Properties.Name -contains "en-US")) {
-            $t = $translationsObj.'en-US'
-        }
-
-        if (-not $t) { return }
-
-        if ($txtWelcomeHeading) { $txtWelcomeHeading.Text = $t.Heading }
-        if ($txtWelcomeSubtitle) { $txtWelcomeSubtitle.Text = $t.Sub }
-        if ($txtRecSetupTitle) { $txtRecSetupTitle.Text = $t.RecTitle }
-        if ($txtRecSetupDesc) { $txtRecSetupDesc.Text = $t.RecDesc }
-        if ($txtCustomTuningTitle) { $txtCustomTuningTitle.Text = $t.CusTitle }
-        if ($txtCustomTuningDesc) { $txtCustomTuningDesc.Text = $t.CusDesc }
-
-        if ($radioScopeAllUsers) { $radioScopeAllUsers.Content = $t.ScopeAll }
-        if ($radioScopeCurrentUser) { $radioScopeCurrentUser.Content = $t.ScopeCur }
-        if ($radioScopeDefaultUser) { $radioScopeDefaultUser.Content = $t.ScopeDef }
-
-        if ($btnBack -and $btnBack.Content -and $btnBack.Content.Children) {
-            $tb = $btnBack.Content.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] }
-            if ($tb) { $tb.Text = $t.Back }
-        }
-        if ($btnNext -and $btnNext.Content -and $btnNext.Content.Children) {
-            $tb = $btnNext.Content.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] }
-            if ($tb) { $tb.Text = $t.Next }
-        }
-        if ($btnApply -and $btnApply.Content -and $btnApply.Content.Children) {
-            $tb = $btnApply.Content.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] }
-            if ($tb) { $tb.Text = $t.Apply }
-        }
-        if ($txtBtnApply -and $t.Apply) { $txtBtnApply.Text = $t.Apply }
-        if ($tabHeaderApps -and $t.TabApps) { $tabHeaderApps.Text = $t.TabApps }
-        if ($btnFinish -and $btnFinish.Content -and $btnFinish.Content.Children) {
-            $tb = $btnFinish.Content.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] }
-            if ($tb) { $tb.Text = $t.Finish }
-        }
-    }
-
-    if ($cmbLanguage) {
-        $cmbLanguage.Add_SelectionChanged({
-            param([object]$eventSource, [System.Windows.Controls.SelectionChangedEventArgs]$eventArgs)
-            $selectedItem = $cmbLanguage.SelectedItem
-            if ($selectedItem -and $selectedItem.Tag) {
-                & $applyLanguage $selectedItem.Tag
-            }
-        })
-    }
-
-    # Quick Actions Menu
-    $btnQuickActions = $window.FindName("BtnQuickActions")
-    $popupQuickActions = $window.FindName("PopupQuickActions")
-    $btnActionLoadProfile = $window.FindName("BtnActionLoadProfile")
-    $btnActionSaveProfile = $window.FindName("BtnActionSaveProfile")
-    $btnActionRecoveryRollback = $window.FindName("BtnActionRecoveryRollback")
-    $btnActionWikiDocs = $window.FindName("BtnActionWikiDocs")
-    $btnActionReportIssue = $window.FindName("BtnActionReportIssue")
-    $btnActionOpenLogs = $window.FindName("BtnActionOpenLogs")
-    $btnActionAbout = $window.FindName("BtnActionAbout")
-
-    if ($btnQuickActions -and $popupQuickActions) {
-        $btnQuickActions.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $popupQuickActions.IsOpen = -not $popupQuickActions.IsOpen
-        })
-    }
-    if ($btnActionLoadProfile) {
-        $btnActionLoadProfile.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            & $invokeImportProfile
-        })
-    }
-    if ($btnActionSaveProfile) {
-        $btnActionSaveProfile.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            $mSave = $window.FindName("ModalSaveProfile")
-            if ($mSave) { $mSave.Visibility = [System.Windows.Visibility]::Visible }
-        })
-    }
-    if ($btnActionRecoveryRollback) {
-        $btnActionRecoveryRollback.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            $mRec = $window.FindName("ModalRecoveryRollback")
-            if ($mRec) { $mRec.Visibility = [System.Windows.Visibility]::Visible }
-        })
-    }
-    if ($btnActionWikiDocs) {
-        $btnActionWikiDocs.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            [System.Diagnostics.Process]::Start("https://github.com/nadeemhaaju143/nh-win-debloater/wiki") | Out-Null
-        })
-    }
-    if ($btnActionReportIssue) {
-        $btnActionReportIssue.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            [System.Diagnostics.Process]::Start("https://github.com/nadeemhaaju143/nh-win-debloater/issues") | Out-Null
-        })
-    }
-    if ($btnActionOpenLogs) {
-        $btnActionOpenLogs.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            $logDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Logs"
-            if (-not (Test-Path $logDir)) { New-Item -Path $logDir -ItemType Directory -Force | Out-Null }
-            [System.Diagnostics.Process]::Start("explorer.exe", $logDir) | Out-Null
-        })
-    }
-    if ($btnActionAbout) {
-        $btnActionAbout.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            if ($popupQuickActions) { $popupQuickActions.IsOpen = $false }
-            $mAb = $window.FindName("ModalAbout")
-            if ($mAb) { $mAb.Visibility = [System.Windows.Visibility]::Visible }
-        })
-    }
-
-    # Save Profile Modal Wiring
-    $modalSaveProfile = $window.FindName("ModalSaveProfile")
-    $btnCloseSaveProfileX = $window.FindName("BtnCloseSaveProfileX")
-    $btnCancelSaveProfile = $window.FindName("BtnCancelSaveProfile")
-    $btnConfirmSaveProfile = $window.FindName("BtnConfirmSaveProfile")
-
-    if ($btnCloseSaveProfileX) {
-        $btnCloseSaveProfileX.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalSaveProfile.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($btnCancelSaveProfile) {
-        $btnCancelSaveProfile.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalSaveProfile.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($btnConfirmSaveProfile) {
-        $btnConfirmSaveProfile.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalSaveProfile.Visibility = [System.Windows.Visibility]::Collapsed
-            & $invokeExportProfile
-        })
-    }
-
-    # Recovery & Rollback Modal Wiring
-    $modalRecoveryRollback = $window.FindName("ModalRecoveryRollback")
-    $btnCloseRecoveryModalX = $window.FindName("BtnCloseRecoveryModalX")
-    $btnCloseRecoveryModal = $window.FindName("BtnCloseRecoveryModal")
-    $btnActionFullRollback = $window.FindName("BtnActionFullRollback")
-    $btnActionRegistryRollback = $window.FindName("BtnActionRegistryRollback")
-    $btnActionStartMenuRollback = $window.FindName("BtnActionStartMenuRollback")
-
-    if ($btnCloseRecoveryModalX) {
-        $btnCloseRecoveryModalX.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalRecoveryRollback.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($btnCloseRecoveryModal) {
-        $btnCloseRecoveryModal.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalRecoveryRollback.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($btnActionFullRollback) {
-        $btnActionFullRollback.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalRecoveryRollback.Visibility = [System.Windows.Visibility]::Collapsed
-            $backupDir = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups"
-            if (Test-Path $backupDir) {
-                $latestSnap = Get-ChildItem -Path $backupDir -Filter "RegistrySnapshot_*.json" -ErrorAction SilentlyContinue |
-                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-                if ($latestSnap -and (Get-Command Restore-RegistrySnapshot -ErrorAction SilentlyContinue)) {
-                    Restore-RegistrySnapshot -SnapshotPath $latestSnap.FullName -ErrorAction SilentlyContinue | Out-Null
-                }
-            }
-            if (Get-Command Restore-ServiceOptimization -ErrorAction SilentlyContinue) {
-                Restore-ServiceOptimization -ErrorAction SilentlyContinue | Out-Null
-            }
-            if (Get-Command Restore-StartMenuLayout -ErrorAction SilentlyContinue) {
-                Restore-StartMenuLayout -ErrorAction SilentlyContinue | Out-Null
-            }
-            [System.Windows.MessageBox]::Show("1-Click Full System Rollback completed successfully.`nRegistry tweaks, services, and Start Menu layout have been restored.", "Rollback Complete", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-        })
-    }
-    if ($btnActionRegistryRollback) {
-        $btnActionRegistryRollback.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalRecoveryRollback.Visibility = [System.Windows.Visibility]::Collapsed
-            & $updateStageView 5
-        })
-    }
-    if ($btnActionStartMenuRollback) {
-        $btnActionStartMenuRollback.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalRecoveryRollback.Visibility = [System.Windows.Visibility]::Collapsed
-            if (Get-Command Restore-StartMenuLayout -ErrorAction SilentlyContinue) {
-                $res = Restore-StartMenuLayout -ErrorAction SilentlyContinue
-                if ($res) {
-                    [System.Windows.MessageBox]::Show("Start Menu layout restored from backup.", "Start Menu Restored", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-                } else {
-                    [System.Windows.MessageBox]::Show("No Start Menu layout backup found to restore.", "Restore Skipped", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning) | Out-Null
-                }
-            }
-        })
-    }
-
-    # About Modal Wiring
-    $modalAbout = $window.FindName("ModalAbout")
-    $btnCloseAboutModalX = $window.FindName("BtnCloseAboutModalX")
-    $btnCloseAboutModal = $window.FindName("BtnCloseAboutModal")
-    $btnAboutSupport = $window.FindName("BtnAboutSupport")
-
-    if ($btnCloseAboutModalX) {
-        $btnCloseAboutModalX.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalAbout.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($btnCloseAboutModal) {
-        $btnCloseAboutModal.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            $modalAbout.Visibility = [System.Windows.Visibility]::Collapsed
-        })
-    }
-    if ($btnAboutSupport) {
-        $btnAboutSupport.Add_Click({
-            param([object]$eventSource, [System.Windows.RoutedEventArgs]$eventArgs)
-            [System.Diagnostics.Process]::Start("https://rzp.io/rzp/nh-win-debloater") | Out-Null
-        })
-    }
-
-    # Minimize console host window on startup while keeping status mirrored
-    $script:ConsoleHwnd = [System.IntPtr]::Zero
-    try {
-        if (-not ([System.Management.Automation.PSTypeName]'Win32Utils.Win32ShowWindowConsole').Type) {
-            $null = Add-Type -MemberDefinition @"
-[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
-"@ -Name "Win32ShowWindowConsole" -Namespace "Win32Utils" -PassThru -ErrorAction SilentlyContinue
-        }
-        $script:ConsoleHwnd = [Win32Utils.Win32ShowWindowConsole]::GetConsoleWindow()
-        if (-not $script:ConsoleHwnd -or $script:ConsoleHwnd -eq [System.IntPtr]::Zero) {
-            $script:ConsoleHwnd = [System.Diagnostics.Process]::GetCurrentProcess().MainWindowHandle
-        }
-        if ($script:ConsoleHwnd -and $script:ConsoleHwnd -ne [System.IntPtr]::Zero) {
-            # SW_SHOWMINIMIZED = 2
-            [Win32Utils.Win32ShowWindowConsole]::ShowWindow($script:ConsoleHwnd, 2) | Out-Null
-        }
-    } catch {}
-
-    # Window Closing & Closed Handlers: Guaranteed clean exit & optional temp purge
-    $cleanTempAction = {
-        try {
-            if ($script:ConsoleHwnd -and $script:ConsoleHwnd -ne [System.IntPtr]::Zero) {
-                # SW_RESTORE = 9
-                [Win32Utils.Win32ShowWindowConsole]::ShowWindow($script:ConsoleHwnd, 9) | Out-Null
-            }
-            if ($chkPrefCleanTempExit -and -not $chkPrefCleanTempExit.IsChecked) {
-                Write-DebloatLog -Message "Temporary file cleanup on exit skipped per user preference." -Level "INFO" -NoConsole
-                return
-            }
-            Write-Host "Cleaning temporary files..." -ForegroundColor Cyan
-            Write-DebloatLog -Message "Cleaning temporary files on exit..." -Level "INFO" -NoConsole
-            if (Get-Command Clear-DebloatTempSession -ErrorAction SilentlyContinue) {
-                Clear-DebloatTempSession
-            }
-            $cleanPatterns = @("NHWinDebloater*", "nh-win-debloater*")
-            foreach ($pat in $cleanPatterns) {
-                Get-ChildItem -Path $env:TEMP -Filter $pat -ErrorAction SilentlyContinue |
-                    Where-Object { $_.FullName -notlike "*Backups*" -and $_.FullName -notlike "*Logs*" } |
-                    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-            }
-        } catch {
-            Write-DebloatLog -Message "Exception during temp cleanup: $($_.Exception.Message)" -Level "WARN" -NoConsole
-        }
-    }
-
-    $window.Add_Closing({
-        param([object]$eventSource, [System.ComponentModel.CancelEventArgs]$eventArgs)
-        try {
-            Write-Host "Cleaning temporary files..." -ForegroundColor Cyan
-            Write-DebloatLog -Message "Cleaning temporary files..." -Level "INFO" -NoConsole
-        } catch {}
-    })
-
-    $window.Add_Closed({
-        & $cleanTempAction
-    })
-
-    # Initial view setup
-    & $updateStageView 1
-
-    # Show Modal Window with guaranteed cleanup
-    try {
-        $null = $window.ShowDialog()
-    }
-    finally {
-        & $cleanTempAction
+        Hide-Console -Undo
+        if ($script:Ui.ChkPrefCleanTempExit.IsChecked) { $null = Clear-DebloatTempSession -Confirm:$false }
     }
 }
+
+#endregion
 
 if ($ExecutionContext.SessionState.Module) {
     Export-ModuleMember -Function Show-DebloaterWindow

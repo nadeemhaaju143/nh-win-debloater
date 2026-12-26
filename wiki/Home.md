@@ -1,6 +1,6 @@
 # Welcome to NH Win Debloater Documentation
 
-**NH Win Debloater** is an advanced, lightweight, temporary Windows optimization utility designed to safely remove pre-installed bloatware applications, disable invasive system telemetry, suppress background AI surveillance services, optimize background system services, and maximize Windows 10 and Windows 11 performance without persistent overhead or background processes.
+**NH Win Debloater** removes pre-installed apps you choose and turns off telemetry, AI features, ads and suggestions in Windows 10 and 11. It runs only when you start it and installs nothing permanent.
 
 ---
 
@@ -8,16 +8,16 @@
 
 | Document | Description |
 | :--- | :--- |
-| **[[How-To-Use|How To Use]]** | 1-line launcher, CLI flags, offline ZIP execution, and custom JSON profiles |
-| **[[Features|Features]]** | In-depth breakdown of Privacy, AI, Shell, Gaming, and System Tweaks |
-| **[[App-Removal|App Removal]]** | Removable UWP/Store packages, protected core apps, safety indicators, and Reinstall Helper |
-| **[[Reverting-Changes|Reverting Changes]]** | 1-Click Full System Rollback, snapshot restore, Start Menu layout recovery, and safety checkpoints |
+| **[[How-To-Use|How To Use]]** | One-line launcher, switches and exit codes, offline use, profiles |
+| **[[Features|Features]]** | Every setting, with its limits |
+| **[[App-Removal|App Removal]]** | What is removed for whom, protected apps, and how to get apps back |
+| **[[Reverting-Changes|Reverting Changes]]** | Undo a run or a category, Start menu layout, restore points |
 
 ---
 
-## Performance & Resource Benchmarks (v1.3.1)
+## Performance & Resource Benchmarks (v1.0.0 to v1.2.0)
 
-Tested on clean isolated Windows 11 Enterprise (x64) measuring resource consumption before debloating, after standard debloat (`v1.0.0`), after deep optimization (`v1.1.0`), and after **`v1.2.0`** (`Recommended Setup` with Event-Batching, Sysprep Hive & Zero-Leak Host):
+Measured on one clean Windows 11 Enterprise (x64) test machine. Not repeated with the current version; your PC will give other results. The test compared resource use before debloating, after standard debloat (`v1.0.0`), after deep optimization (`v1.1.0`), and after **`v1.2.0`** (`Recommended Setup` with Event-Batching, Sysprep Hive & Zero-Leak Host):
 
 | Benchmark Metric | Stock Windows Baseline (Before) | After v1.0.0 (`main`) | After v1.1.0 | After v1.2.0 (`Recommended Setup`) | Improvement (v1.1.0 → v1.2.0) | Total Optimization vs. Baseline |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -30,35 +30,36 @@ Tested on clean isolated Windows 11 Enterprise (x64) measuring resource consumpt
 
 ---
 
-## Core Philosophy & Design Principles
+## Principles
 
-1. **Zero Persistent Overhead:** Unlike heavy tuning utilities, NH Win Debloater does not install background services, scheduled polling tasks, or startup agents. It runs strictly on-demand and cleans up its temporary execution files upon exit.
-2. **Explicit User Consent & Transparency:** Every removal and registry adjustment is presented with clear descriptions, category filters, and safety impact ratings. No changes occur without explicit user confirmation.
-3. **Multi-Tiered Safety Architecture:**
-   - **Automatic Pre-Tweak Registry Snapshots:** A complete `.reg` backup is captured to `%LOCALAPPDATA%\NHWinDebloater\Backups` prior to applying any system modifications.
-   - **Windows System Restore Checkpoint:** Initiates native Windows System Restore checkpoints.
-   - **Selective Multi-Select Rollback:** Allows restoring specific tweak categories (Privacy, Shell, Gaming, AI, Extras) or reinstalling removed apps without reverting desired settings.
-   - **1-Click Full System Rollback:** Atomically restores registry snapshots, resets service startup modes, and recovers original Start Menu layout in a single click.
-   - **Protected System Packages:** Essential system components like Microsoft Store, Windows Security (`Microsoft.SecHealthUI`), and core runtime frameworks are strictly safeguarded and prevented from accidental deletion.
-4. **Pure Native PowerShell & WPF:** Built using 100% native PowerShell 5.1/7+ and Windows Presentation Foundation (WPF) with zero third-party compiled binaries or external DLLs.
+1. **Nothing stays behind:** no service, scheduled task or startup program. The downloaded files are deleted on exit; undo data and logs stay in `%LOCALAPPDATA%\NHWinDebloater`.
+2. **You decide:** you see the list before anything is applied, and you can preview it.
+3. **Undo is part of every change:**
+   - The old value is recorded *before* each settings change. If it cannot be recorded, the change is not made.
+   - A Windows restore point can be created first.
+   - You can undo a whole run or only some categories. Values you changed yourself later are left alone.
+   - Microsoft Store, Windows Security, Edge and shared runtimes are never removed.
+4. **Honest results:** each change is checked afterwards, and failed or partial results are shown as such.
+5. **Readable code:** only PowerShell and WPF, no compiled files.
 
 ---
 
-## Frequently Asked Questions (FAQ)
+## Questions
 
-### Is NH Win Debloater safe for daily productivity and work PCs?
-Yes. The default **Recommended Setup** profile is intentionally curated to remove sponsored consumer bloatware (games, promotional apps, targeted ads) and non-essential background services while keeping essential productivity tools, Microsoft Store, Windows Security, Xbox gaming services, and system frameworks completely intact.
+### Is it safe for a work PC?
+It changes policies and removes apps, so look through the list first. Untick apps you use. On a PC managed by your company, ask the administrator.
 
-### Will running NH Win Debloater break Windows Updates?
-No. NH Win Debloater does not disable core Windows Update services (`wuauserv`) or tamper with security patch distribution. It disables consumer content delivery and search suggestions, leaving update mechanisms fully operational.
+### Does it break Windows Update?
+It does not change Windows Update or its services. Turning off the telemetry tasks can leave the compatibility information for the next feature update old or missing.
 
-### Can I revert changes if I change my mind?
-Yes! NH Win Debloater includes a dedicated **Recovery & Rollback Manager**:
-- **1-Click Full System Rollback:** Re-applies your original pre-tweak registry snapshot, resets services, and recovers Start Menu layout.
-- **Restore Registry Snapshot:** Reverts registry tweaks from your choice of timestamped snapshots.
-- **Restore Start Menu Layout:** Restores your backed-up pinned Start Menu layout (`start.bin` / `start2.bin`).
-- **Selective Restore:** Ticked multi-select checkboxes allow reinstalling apps only, restoring registry tweaks only, or restoring specific categories.
-- **App Reinstall Helper:** Re-registers built-in Windows applications (Calculator, Notepad, Paint, Photos, Terminal, Microsoft Store) with a single click.
+### Can I undo it?
+Settings yes, see [[Reverting-Changes|Reverting Changes]]. Removed apps have to be reinstalled, and their local data does not come back. Saved Recall snapshots are gone for good once Recall is turned off.
+
+### Do new accounts get the apps again?
+Not with the scope All Users or Default User. With Current User, yes. See [[App-Removal|App Removal]].
+
+### Is the download verified?
+It comes over HTTPS from GitHub. There is no published hash or signature yet.
 
 ---
 

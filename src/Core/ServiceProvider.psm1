@@ -17,6 +17,11 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingEmptyCatchBlock', '')]
 param()
 
+# Import what is missing, so this module works whichever module is loaded first
+if (-not (Test-Path -Path "function:Add-ChangeRecord")) {
+    Import-Module (Join-Path $PSScriptRoot "RegistryProvider.psm1") -Global
+}
+
 $script:HardProtectedServicePatterns = @(
     "NVDisplay.ContainerLocalSystem", "NvContainerLocalSystem", "NV*",
     "AMD*", "igfx*", "cphs", "jhi_service",
@@ -133,6 +138,24 @@ function Get-ExactServiceState {
     }
 }
 
+function Write-ServiceStartType {
+    # Sets the start type including delayed start, and throws when Windows did not take it over
+    param([string]$ServiceName, [string]$StartType)
+
+    $basicType = if ($StartType -eq "DelayedAutoStart") { "Automatic" } else { $StartType }
+    Set-Service -Name $ServiceName -StartupType $basicType -ErrorAction Stop
+
+    $regPath = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+    $delayedNow = [int](Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue).DelayedAutostart
+    $delayedWanted = [int]($StartType -eq "DelayedAutoStart")
+    if ($delayedNow -ne $delayedWanted) {
+        New-ItemProperty -Path $regPath -Name "DelayedAutostart" -Value $delayedWanted -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+    }
+
+    $after = Get-ExactServiceState -ServiceName $ServiceName
+    if ($after.StartType -ne $StartType) { throw "Windows left the start type at '$($after.StartType)'." }
+}
+
 function Set-SafeServiceState {
     <#
         .SYNOPSIS
@@ -146,7 +169,10 @@ function Set-SafeServiceState {
 
         [Parameter(Mandatory = $false)]
         [ValidateSet("Automatic", "DelayedAutoStart", "Manual", "Disabled")]
-        [string]$TargetStartType = "Manual"
+        [string]$TargetStartType = "Manual",
+
+        [Parameter(Mandatory = $false)]
+        [string]$Category = "Other"
     )
 
     $tier = Get-ServiceClassification -ServiceName $ServiceName
@@ -174,25 +200,19 @@ function Set-SafeServiceState {
 
     if ($PSCmdlet.ShouldProcess("Service: $ServiceName", "Set StartType to $TargetStartType")) {
         try {
-            $svcType = if ($TargetStartType -eq "DelayedAutoStart") { "Automatic" } else { $TargetStartType }
+            if ($before.StartType -ne $TargetStartType) {
+                Add-ChangeRecord -Kind Service -Category $Category -Path "Service" -Name $ServiceName -OldValue $before.StartType -OldType $before.Status -NewValue $TargetStartType
+                Write-ServiceStartType -ServiceName $ServiceName -StartType $TargetStartType
+            }
             if ($TargetStartType -eq "Disabled" -and $before.Status -eq "Running") {
                 Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
             }
-            Set-Service -Name $ServiceName -StartupType $svcType -ErrorAction Stop
-
-            $regPath = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
-            if (Test-Path $regPath) {
-                $delayedVal = if ($TargetStartType -eq "DelayedAutoStart") { 1 } else { 0 }
-                New-ItemProperty -Path $regPath -Name "DelayedAutostart" -Value $delayedVal -PropertyType DWord -Force -ErrorAction SilentlyContinue | Out-Null
-            }
-
-            $after = Get-ExactServiceState -ServiceName $ServiceName
             return [PSCustomObject]@{
                 Name          = $ServiceName
                 Tier          = $tier
                 Status        = "Success"
                 PreviousState = $before
-                Verified      = ($after.StartType -eq $TargetStartType)
+                Verified      = $true
             }
         }
         catch {
@@ -232,24 +252,25 @@ function Restore-ExactServiceState {
         return [PSCustomObject]@{ Name = $svcName; Status = "SkippedProtected"; Verified = $false }
     }
 
-    $targetStart = if ($PreviousState.StartType -eq "DelayedAutoStart") { "Automatic" } elseif ($PreviousState.StartType -in @("Automatic", "Manual", "Disabled")) { $PreviousState.StartType } else { "Manual" }
+    $targetStart = switch ([string]$PreviousState.StartType) {
+        "Auto" { "Automatic" }
+        { $_ -in @("Automatic", "DelayedAutoStart", "Manual", "Disabled") } { $_ }
+        default { $null }
+    }
+    if (-not $targetStart) {
+        return [PSCustomObject]@{ Name = $svcName; Status = "Error: unknown previous start type '$($PreviousState.StartType)'."; Verified = $false }
+    }
 
     if ($PSCmdlet.ShouldProcess("Service: $svcName", "Restore StartType '$($PreviousState.StartType)' and Status '$($PreviousState.Status)'")) {
         try {
-            Set-Service -Name $svcName -StartupType $targetStart -ErrorAction Stop
-            $regPath = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName"
-            if (Test-Path $regPath) {
-                $delayedVal = if ($PreviousState.StartType -eq "DelayedAutoStart") { 1 } else { 0 }
-                New-ItemProperty -Path $regPath -Name "DelayedAutostart" -Value $delayedVal -PropertyType DWord -Force -ErrorAction SilentlyContinue | Out-Null
-            }
+            Write-ServiceStartType -ServiceName $svcName -StartType $targetStart
             if ($PreviousState.Status -eq "Running") {
                 Start-Service -Name $svcName -ErrorAction SilentlyContinue
             }
-            $after = Get-ExactServiceState -ServiceName $svcName
             return [PSCustomObject]@{
                 Name     = $svcName
                 Status   = "Restored"
-                Verified = ($after.StartType -eq $PreviousState.StartType)
+                Verified = $true
             }
         }
         catch {

@@ -17,6 +17,22 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
 param()
 
+function Test-SystemRestoreEnabled {
+    # Read from the registry, because the restore point list itself needs administrator rights
+    $policy = Get-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore" -ErrorAction SilentlyContinue
+    if ($policy -and ($policy.DisableSR -eq 1 -or $policy.DisableConfig -eq 1)) { return $false }
+    $settings = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore" -ErrorAction SilentlyContinue
+    return ($null -ne $settings -and [int]$settings.RPSessionInterval -ne 0)
+}
+
+function Get-DesktopUserSid {
+    # The account that owns the desktop in this session; empty when it cannot be told
+    $sessionId = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
+    $shell = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='explorer.exe' AND SessionId=$sessionId" -ErrorAction SilentlyContinue)[0]
+    if (-not $shell) { return "" }
+    return [string](Invoke-CimMethod -InputObject $shell -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid
+}
+
 function Invoke-SystemPreflight {
     <#
         .SYNOPSIS
@@ -58,10 +74,18 @@ function Invoke-SystemPreflight {
 
     $srAvailable = $false
     try {
-        $srPoints = Get-ComputerRestorePoint -ErrorAction SilentlyContinue
-        $vssSvc = Get-Service -Name "VSS" -ErrorAction SilentlyContinue
-        $srAvailable = ($null -ne $srPoints -or ($null -ne $vssSvc))
+        $srAvailable = Test-SystemRestoreEnabled
     } catch {}
+
+    # With another administrator's password, "current user" is that administrator, not the person at the desktop
+    $runsAsOtherAccount = $false
+    try {
+        $desktopSid = Get-DesktopUserSid
+        $runsAsOtherAccount = ($desktopSid -and $desktopSid -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    } catch {}
+    if ($runsAsOtherAccount -and $Scope -ne "DefaultUser") {
+        $warnings.Add("The tool runs under a different account than the one signed in. Per-user settings would change '$env:USERNAME', not the signed-in account.")
+    }
 
     if ($Scope -ne "CurrentUser" -and -not $isAdmin) {
         $warnings.Add("Scope '$Scope' requires Administrator privileges for machine-wide policies and services.")
@@ -78,6 +102,7 @@ function Invoke-SystemPreflight {
         Scope                  = $Scope
         FreeDiskSpaceGB        = $freeDiskGB
         SystemRestoreAvailable = $srAvailable
+        RunsAsOtherAccount     = [bool]$runsAsOtherAccount
         Passed                 = ($warnings.Count -eq 0)
         Warnings               = $warnings.ToArray()
         Timestamp              = (Get-Date).ToString("o")

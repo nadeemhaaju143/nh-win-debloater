@@ -12,9 +12,16 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSProvideCommentHelp', '')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseOutputTypeCorrectly', '')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'WhatIf is passed on to Set-RecordedRegistryValue, which calls ShouldProcess')]
 param()
 
+# Import what is missing, so this module works whichever module is loaded first
+if (-not (Test-Path -Path "function:Set-RecordedRegistryValue")) {
+    Import-Module (Join-Path $PSScriptRoot "RegistryProvider.psm1") -Global
+}
+
 function Set-RegistryPropertyHelper {
+    # Kept as the name this module uses; Set-RecordedRegistryValue does the work
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory = $true)]
@@ -29,37 +36,7 @@ function Set-RegistryPropertyHelper {
         [ValidateSet("DWord", "String", "Binary", "MultiString", "ExpandString", "QWord")]
         [string]$PropertyType = "DWord"
     )
-
-    if ($PSCmdlet.ShouldProcess("Registry Key: $Path, Value: $Name=$Value", "Set Registry Property")) {
-        try {
-            if (-not (Test-Path $Path)) {
-                New-Item -Path $Path -Force -ErrorAction Stop | Out-Null
-            }
-            New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $PropertyType -Force -ErrorAction Stop | Out-Null
-            return [PSCustomObject]@{
-                Path   = $Path
-                Name   = $Name
-                Value  = $Value
-                Status = "Success"
-            }
-        }
-        catch {
-            return [PSCustomObject]@{
-                Path   = $Path
-                Name   = $Name
-                Value  = $Value
-                Status = "Error: $($_.Exception.Message)"
-            }
-        }
-    }
-    else {
-        return [PSCustomObject]@{
-            Path   = $Path
-            Name   = $Name
-            Value  = $Value
-            Status = "Preview"
-        }
-    }
+    return Set-RecordedRegistryValue -Path $Path -Name $Name -Value $Value -PropertyType $PropertyType -WhatIf:$WhatIfPreference
 }
 
 function Get-ShellSetting {
@@ -73,6 +50,7 @@ function Get-ShellSetting {
 
     $results = [System.Collections.Generic.List[PSCustomObject]]::new()
     $advPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+    $search = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" -ErrorAction SilentlyContinue
     $adv = if (Test-Path $advPath) { Get-ItemProperty -Path $advPath -ErrorAction SilentlyContinue } else { $null }
 
     # Taskbar Alignment (0 = Left, 1 = Center)
@@ -87,7 +65,7 @@ function Get-ShellSetting {
     $results.Add([PSCustomObject]@{
         Id          = "TaskbarSearchMode"
         Title       = "Taskbar Search Mode"
-        Value       = if ($adv -and $null -ne $adv.SearchboxTaskbarMode) { $adv.SearchboxTaskbarMode } else { 3 }
+        Value       = if ($search -and $null -ne $search.SearchboxTaskbarMode) { $search.SearchboxTaskbarMode } else { 3 }
         Category    = "Taskbar"
     })
 
@@ -167,6 +145,8 @@ function Set-ShellSetting {
 
     $ops = [System.Collections.Generic.List[PSCustomObject]]::new()
     $advPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+    $searchPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search"
+    $allUsers = ($env:NH_DEBLOAT_TARGET_SCOPE -notin @("CurrentUser", "DefaultUser"))
 
     switch ($SettingId) {
         "TaskbarAlignLeft" {
@@ -176,16 +156,32 @@ function Set-ShellSetting {
             $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "TaskbarAl" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
         }
         "HideSearch" {
-            $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "SearchboxTaskbarMode" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            $ops.Add((Set-RegistryPropertyHelper -Path $searchPath -Name "SearchboxTaskbarMode" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
         }
         "ShowSearchIcon" {
-            $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "SearchboxTaskbarMode" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            $ops.Add((Set-RegistryPropertyHelper -Path $searchPath -Name "SearchboxTaskbarMode" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
         }
         "ShowSearchBox" {
-            $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "SearchboxTaskbarMode" -Value 3 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            $ops.Add((Set-RegistryPropertyHelper -Path $searchPath -Name "SearchboxTaskbarMode" -Value 3 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
         }
         "HideWidgets" {
-            $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "TaskbarDa" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            # For all users the documented policy turns the whole Widgets feature off
+            $policy = $null
+            if ($allUsers) {
+                $policy = Set-RegistryPropertyHelper -Path "HKLM:\SOFTWARE\Policies\Microsoft\Dsh" -Name "AllowNewsAndInterests" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference
+                $ops.Add($policy)
+            }
+            $button = Set-RegistryPropertyHelper -Path $advPath -Name "TaskbarDa" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference
+            if ($button.Status -like "Error*") {
+                # Windows can protect this value from other programs; that protection is respected
+                $hint = "Windows did not allow this change. Switch Widgets off in Settings > Personalization > Taskbar."
+                if ($policy -and $policy.Status -eq "Success") {
+                    $button.Status = "Skipped (Windows protects the taskbar button value; the Widgets policy was set)"
+                    $hint = "If the button is still there after a restart, switch it off in Settings > Personalization > Taskbar."
+                }
+                $button | Add-Member -MemberType NoteProperty -Name Message -Value $hint -Force
+            }
+            $ops.Add($button)
         }
         "HideChat" {
             $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "TaskbarMn" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
@@ -211,27 +207,19 @@ function Set-ShellSetting {
             $ops.Add((Set-RegistryPropertyHelper -Path $oneDrivePath -Name "System.IsPinnedToNameSpaceTree" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
         }
         "HideGalleryNav" {
-            $galleryPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace_36354489\{e88865ea-0e1c-4e20-9aa6-ed353b768351}"
-            if ($env:NH_DEBLOAT_TARGET_SCOPE -eq "CurrentUser") {
-                $ops.Add([PSCustomObject]@{ Path = $galleryPath; Name = ""; Value = "Removed"; Status = "Skipped (CurrentUser scope)" })
-            } elseif ($PSCmdlet.ShouldProcess("Registry Key: $galleryPath", "Remove Gallery Namespace")) {
-                try {
-                    if (Test-Path $galleryPath) {
-                        Remove-Item -Path $galleryPath -Recurse -Force -ErrorAction Stop
-                    }
-                    $ops.Add([PSCustomObject]@{ Path = $galleryPath; Name = ""; Value = "Removed"; Status = "Success" })
-                }
-                catch {
-                    $ops.Add([PSCustomObject]@{ Path = $galleryPath; Name = ""; Value = "Removed"; Status = "Error: $($_.Exception.Message)" })
-                }
+            $galleryId = "{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}"
+            $galleryPath = "HKCU:\Software\Classes\CLSID\$galleryId"
+            if (-not $WhatIfPreference -and -not (Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace\$galleryId")) {
+                $ops.Add([PSCustomObject]@{ Path = $galleryPath; Name = "System.IsPinnedToNameSpaceTree"; Value = 0; Status = "Skipped (this Windows version has no Gallery)" })
             } else {
-                $ops.Add([PSCustomObject]@{ Path = $galleryPath; Name = ""; Value = "Removed"; Status = "Preview" })
+                $ops.Add((Set-RegistryPropertyHelper -Path $galleryPath -Name "System.IsPinnedToNameSpaceTree" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
             }
         }
         "HideSearchHighlights" {
-            $searchSettingsPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings"
-            $ops.Add((Set-RegistryPropertyHelper -Path $searchSettingsPath -Name "IsDeviceSearchHistoryEnabled" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
-            $ops.Add((Set-RegistryPropertyHelper -Path $searchSettingsPath -Name "IsDynamicSearchBoxEnabled" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            $ops.Add((Set-RegistryPropertyHelper -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings" -Name "IsDynamicSearchBoxEnabled" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            if ($allUsers) {
+                $ops.Add((Set-RegistryPropertyHelper -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search" -Name "EnableDynamicContentInWSB" -Value 0 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
+            }
         }
         "ShowCompactExplorer" {
             $ops.Add((Set-RegistryPropertyHelper -Path $advPath -Name "UseCompactMode" -Value 1 -PropertyType "DWord" -WhatIf:$WhatIfPreference))
@@ -241,20 +229,7 @@ function Set-ShellSetting {
         }
         "Hide3DObjects" {
             $obj3dPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}"
-            if ($env:NH_DEBLOAT_TARGET_SCOPE -eq "CurrentUser") {
-                $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Skipped (CurrentUser scope)" })
-            } elseif ($PSCmdlet.ShouldProcess("Registry Key: $obj3dPath", "Hide 3D Objects Folder")) {
-                try {
-                    if (Test-Path $obj3dPath) {
-                        Remove-Item -Path $obj3dPath -Recurse -Force -ErrorAction Stop
-                    }
-                    $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Success" })
-                } catch {
-                    $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Error: $($_.Exception.Message)" })
-                }
-            } else {
-                $ops.Add([PSCustomObject]@{ Path = $obj3dPath; Name = ""; Value = "Hidden"; Status = "Preview" })
-            }
+            $ops.Add((Remove-RecordedRegistryKey -Path $obj3dPath -Category "Shell" -WhatIf:$WhatIfPreference))
         }
     }
 

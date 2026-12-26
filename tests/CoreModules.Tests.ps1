@@ -36,7 +36,7 @@ Describe "AppManager Module" {
 
     It "Loads presets cleanly" {
         $defaultPreset = Get-DebloatPreset -PresetName "Default" -PresetsPath $presetsPath
-        $defaultPreset.Count | Should -BeGreaterThan 85
+        $defaultPreset.Count | Should -BeGreaterThan 70
 
         $minimalPreset = Get-DebloatPreset -PresetName "Minimal" -PresetsPath $presetsPath
         $minimalPreset.Count | Should -BeGreaterThan 0
@@ -215,8 +215,8 @@ Describe "SystemTweaks Module" {
 
     It "Executes SettingsHome WhatIf safely" {
         $res = Set-SettingsHomeTweak -DisableHomeRecommendations $true -WhatIf
-        $res.Count | Should -Be 4
-        ($res | Where-Object { $_.Status -eq "Preview" }).Count | Should -Be 4
+        $res.Count | Should -Be 3
+        ($res | Where-Object { $_.Status -eq "Preview" }).Count | Should -Be 3
     }
 
     It "Evaluates LOW / SAFE impact when only safe tweaks are selected" {
@@ -350,7 +350,7 @@ Describe "Entrypoint Bootstrapper & Path Resolution" {
         $content | Should -Match '\[switch\]\$CLI'
         $content | Should -Match '\[switch\]\$Silent'
         $content | Should -Match '-STA'
-        $content | Should -Match 'Invoke-NHWinDebloaterBootstrap\s+@args'
+        $content | Should -Match 'Invoke-NHWinDebloaterBootstrap -DryRun:\$DryRun'
     }
 
     It "Verifies Get-NHWinDebloater.ps1 compiles via [ScriptBlock]::Create and AST parser with 0 errors" {
@@ -367,14 +367,14 @@ Describe "Entrypoint Bootstrapper & Path Resolution" {
         $sb | Should -Not -BeNullOrEmpty
     }
 
-    It "Verifies Get-NHWinDebloater.ps1 has no top-level param block to prevent Invoke-Expression parse errors" {
+    It "Verifies Get-NHWinDebloater.ps1 takes its options as parameters" {
         $bootstrapperPath = Join-Path $projectRoot "Get-NHWinDebloater.ps1"
         $content = Get-Content $bootstrapperPath -Raw
 
         $tokens = $null
         $errors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseInput($content, [ref]$tokens, [ref]$errors)
-        $ast.ParamBlock | Should -BeNullOrEmpty
+        $ast.ParamBlock | Should -Not -BeNullOrEmpty
     }
 
     It "Validates install.ps1 wrapper syntax and parameters" {
@@ -382,7 +382,6 @@ Describe "Entrypoint Bootstrapper & Path Resolution" {
         (Test-Path $installPath) | Should -BeTrue
         $content = Get-Content $installPath -Raw
         $content | Should -Match "Get-NHWinDebloater\.ps1"
-        $content | Should -Match "finally"
     }
 
     It "Verifies install.ps1 compiles via [ScriptBlock]::Create and AST parser with 0 errors" {
@@ -406,7 +405,6 @@ Describe "Entrypoint Bootstrapper & Path Resolution" {
         $content | Should -Match '\[switch\]\$CLI'
         $content | Should -Match '\[switch\]\$Silent'
         $content | Should -Match "Get-NHWinDebloater\.ps1"
-        $content | Should -Match "finally"
     }
 
     It "Verifies run.ps1 compiles via [ScriptBlock]::Create and AST parser with 0 errors" {
@@ -431,152 +429,6 @@ Describe "Entrypoint Bootstrapper & Path Resolution" {
             $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
             $hasBom | Should -BeFalse -Because "$file must be UTF-8 without BOM so Invoke-Expression and Invoke-RestMethod do not parse the leading comment block as commands"
         }
-    }
-}
-
-Describe "UI Motion & Vector Icon Architecture" {
-    It "Loads MainWindow.xaml with all crisp vector icon geometries" {
-        $xamlPath = Join-Path $projectRoot "src\UI\MainWindow.xaml"
-        (Test-Path $xamlPath) | Should -BeTrue
-        $xamlContent = Get-Content $xamlPath -Raw
-        $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xamlContent))
-        $win = $null
-        try {
-            $win = [System.Windows.Markup.XamlReader]::Load($reader)
-        } finally {
-            $reader.Close()
-        }
-        $win | Should -Not -BeNullOrEmpty
-        $win.Resources.Contains("IconAppGrid") | Should -BeTrue
-        $win.Resources.Contains("IconShieldLock") | Should -BeTrue
-        $win.Resources.Contains("IconDesktopExplorer") | Should -BeTrue
-        $win.Resources.Contains("IconGamepadGaming") | Should -BeTrue
-        $win.Resources.Contains("IconSettingsExtras") | Should -BeTrue
-        $win.Resources.Contains("IconSparklesAI") | Should -BeTrue
-        $win.Resources.Contains("IconLayersFeatures") | Should -BeTrue
-        $win.Resources.Contains("IconCheckCircle") | Should -BeTrue
-        $win.Resources.Contains("IconAlertTriangle") | Should -BeTrue
-        $win.Resources.Contains("IconAlertOctagon") | Should -BeTrue
-    }
-
-    It "Verifies presence of dynamic counter and live impact badge elements in XAML" {
-        $xamlPath = Join-Path $projectRoot "src\UI\MainWindow.xaml"
-        $xamlContent = Get-Content $xamlPath -Raw
-        $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xamlContent))
-        $win = $null
-        try {
-            $win = [System.Windows.Markup.XamlReader]::Load($reader)
-        } finally {
-            $reader.Close()
-        }
-        $win.FindName("TxtGlobalSelectionSummary") | Should -Not -BeNullOrEmpty
-        $win.FindName("BadgeLiveImpact") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtStage3Summary") | Should -Not -BeNullOrEmpty
-        $win.FindName("BadgeStage3Impact") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtTabAppsCount") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtTabPrivacyCount") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtTabShellCount") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtTabGamingCount") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtTabExtrasCount") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtTabAICount") | Should -Not -BeNullOrEmpty
-    }
-
-    It "Verifies presence of profile export/import, snapshot rollback, and reinstall modal controls" {
-        $xamlPath = Join-Path $projectRoot "src\UI\MainWindow.xaml"
-        $xamlContent = Get-Content $xamlPath -Raw
-        $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xamlContent))
-        $win = $null
-        try {
-            $win = [System.Windows.Markup.XamlReader]::Load($reader)
-        } finally {
-            $reader.Close()
-        }
-        $win.FindName("BtnActionLoadProfile") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnActionSaveProfile") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnActionReinstallApps") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnStage5ReinstallApps") | Should -Not -BeNullOrEmpty
-        $win.FindName("CboRegistrySnapshots") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnPreviewSnapshot") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnRestoreSnapshot") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtRestoreStatus") | Should -Not -BeNullOrEmpty
-        $win.FindName("ModalReinstallApps") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnExecuteReinstallApps") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtReinstallLog") | Should -Not -BeNullOrEmpty
-    }
-
-    It "Verifies presence of multi-select CheckBox dropdowns and advanced parity tweaks across all tabs in XAML" {
-        $xamlPath = Join-Path $projectRoot "src\UI\MainWindow.xaml"
-        $xamlContent = Get-Content $xamlPath -Raw
-        $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xamlContent))
-        $win = $null
-        try {
-            $win = [System.Windows.Markup.XamlReader]::Load($reader)
-        } finally {
-            $reader.Close()
-        }
-        # Dropdown ToggleButtons
-        $win.FindName("ToggleAppCategories") | Should -Not -BeNullOrEmpty
-        $win.FindName("TogglePrivacyPresets") | Should -Not -BeNullOrEmpty
-        $win.FindName("ToggleShellPresets") | Should -Not -BeNullOrEmpty
-        $win.FindName("ToggleGamingPresets") | Should -Not -BeNullOrEmpty
-        $win.FindName("ToggleExtrasPresets") | Should -Not -BeNullOrEmpty
-        $win.FindName("ToggleAIPresets") | Should -Not -BeNullOrEmpty
-
-        # Dropdown Preset CheckBoxes
-        $win.FindName("ChkPrivTelemetry") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkShellClean") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkGamingDVR") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkExtrasPromos") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkAISystem") | Should -Not -BeNullOrEmpty
-
-        # Advanced System Parity Tweaks
-        $win.FindName("ChkLaunchToThisPC") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkHideGalleryNav") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkSnapFlyout") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkSettingsHome") | Should -Not -BeNullOrEmpty
-
-        # Pre-declared RenderTransform on Stages and TabStage2Controls
-        $win.FindName("ViewStage1").RenderTransform | Should -Not -BeNullOrEmpty
-        $win.FindName("ViewStage2").RenderTransform | Should -Not -BeNullOrEmpty
-        $win.FindName("ViewStage3").RenderTransform | Should -Not -BeNullOrEmpty
-        $win.FindName("ViewStage4").RenderTransform | Should -Not -BeNullOrEmpty
-        $win.FindName("ViewStage5").RenderTransform | Should -Not -BeNullOrEmpty
-        $win.FindName("TabStage2Controls").RenderTransform | Should -Not -BeNullOrEmpty
-    }
-
-    It "Verifies presence of top bar hardware specs, quick actions, and Selective Restore controls in XAML" {
-        $xamlPath = Join-Path $projectRoot "src\UI\MainWindow.xaml"
-        $xamlContent = Get-Content $xamlPath -Raw
-        $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($xamlContent))
-        $win = $null
-        try {
-            $win = [System.Windows.Markup.XamlReader]::Load($reader)
-        } finally {
-            $reader.Close()
-        }
-
-        # Hardware specs and Quick Actions recovery shortcut
-        $win.FindName("TxtHardwareSpecs") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnActionRecoveryRollback") | Should -Not -BeNullOrEmpty
-        $win.FindName("CmbLanguage") | Should -Not -BeNullOrEmpty
-        $win.FindName("RadioScopeDefaultUser") | Should -Not -BeNullOrEmpty
-
-        # Selective restore dropdown and controls
-        $win.FindName("ToggleSelectiveRestore") | Should -Not -BeNullOrEmpty
-        $win.FindName("TxtToggleSelectiveRestoreText") | Should -Not -BeNullOrEmpty
-        $win.FindName("PopupSelectiveRestore") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkRestoreScopeApps") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkRestoreScopePrivacy") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkRestoreScopeShell") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkRestoreScopeGaming") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkRestoreScopeAI") | Should -Not -BeNullOrEmpty
-        $win.FindName("ChkRestoreScopeExtras") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnRestoreScopeTweaksOnly") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnRestoreScopeAppsOnly") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnRestoreScopeAll") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnRestoreScopeClear") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnRestoreSelective") | Should -Not -BeNullOrEmpty
-        $win.FindName("BtnRestoreSnapshot") | Should -Not -BeNullOrEmpty
     }
 }
 
@@ -647,24 +499,10 @@ Describe "Registry Snapshot & Rollback Engine" {
     }
 
     It "Executes Restore-RegistrySnapshot in WhatIf preview mode safely" {
+        Mock -ModuleName SystemTweaks Test-KnownTweakValue { return $true }
         $results = @(Restore-RegistrySnapshot -SnapshotPath $tempSnapshotPath -WhatIf)
         $results.Count | Should -Be 1
         $results[0].Status | Should -Be "Preview"
-    }
-
-    It "Verifies Stage 5 ComboBox item formatting with date, filename, and size" {
-        $backups = @(Get-DebloatBackup -BackupDirectory $tempBackupDir)
-        $backups.Count | Should -BeGreaterOrEqual 1
-        $b = $backups[0]
-        $formatted = "$($b.LastModified) - $($b.FileName) ($($b.SizeKb) KB)"
-        $formatted | Should -Match "RegistrySnapshot_.*\.json"
-        $formatted | Should -Match "KB\)"
-
-        $cboItem = [System.Windows.Controls.ComboBoxItem]::new()
-        $cboItem.Content = $formatted
-        $cboItem.Tag = $b
-        $cboItem.Content | Should -Be $formatted
-        $cboItem.Tag.FileName | Should -Be $b.FileName
     }
 
     It "Filters snapshot restoration accurately by category" {
@@ -718,63 +556,25 @@ Describe "App Reinstall Helper Engine" {
 }
 
 Describe "Post-Exit Temp & Session Cleanup" {
-    BeforeAll {
-        $testTempSandbox = Join-Path $env:TEMP "NHWinDebloater_UnitTest_Sandbox"
-        if (-not (Test-Path $testTempSandbox)) {
-            New-Item -Path $testTempSandbox -ItemType Directory -Force | Out-Null
+    It "Deletes only old folders of the web installer" {
+        $root = Join-Path $TestDrive "Temp"
+        foreach ($name in @("NHWinDebloater_0123abcd", "NHWinDebloater_4567cdef", "NHWinDebloater_Backups", "OtherProgram_0123abcd")) {
+            $folder = New-Item -Path (Join-Path $root $name) -ItemType Directory -Force
+            Set-Content -Path (Join-Path $folder.FullName "file.txt") -Value "test"
+            if ($name -ne "NHWinDebloater_4567cdef") {
+                $folder.CreationTime = (Get-Date).AddDays(-3)
+                $folder.LastWriteTime = (Get-Date).AddDays(-3)
+            }
         }
-        $dummyFile = Join-Path $testTempSandbox "dummy_payload.tmp"
-        Set-Content -Path $dummyFile -Value "Test temporary artifact" -Encoding UTF8
-
-        # Create simulated protected backup directory
-        $testProtectedBackups = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups"
-        if (-not (Test-Path $testProtectedBackups)) {
-            New-Item -Path $testProtectedBackups -ItemType Directory -Force | Out-Null
-        }
-        $testSnapshotFile = Join-Path $testProtectedBackups "RegistrySnapshot_KeepMe.json"
-        Set-Content -Path $testSnapshotFile -Value "{}" -Encoding UTF8
-    }
-
-    AfterAll {
-        $testTempSandbox = Join-Path $env:TEMP "NHWinDebloater_UnitTest_Sandbox"
-        if ($testTempSandbox -and (Test-Path $testTempSandbox)) {
-            Remove-Item -Path $testTempSandbox -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        $testProtectedBackups = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups"
-        $testSnapshotFile = Join-Path $testProtectedBackups "RegistrySnapshot_KeepMe.json"
-        if (Test-Path $testSnapshotFile) {
-            Remove-Item -Path $testSnapshotFile -Force -ErrorAction SilentlyContinue
-        }
-    }
-
-    It "Cleans up transient sandbox folder in temporary directory" {
-        $testTempSandbox = Join-Path $env:TEMP "NHWinDebloater_UnitTest_Sandbox"
-        (Test-Path $testTempSandbox) | Should -BeTrue
-        $removed = Clear-DebloatTempSession -TempRoot $env:TEMP
-        (Test-Path $testTempSandbox) | Should -BeFalse
-    }
-
-    It "Strictly preserves %LOCALAPPDATA%\NHWinDebloater\Backups during cleanup" {
-        $testProtectedBackups = Join-Path $env:LOCALAPPDATA "NHWinDebloater\Backups"
-        $testSnapshotFile = Join-Path $testProtectedBackups "RegistrySnapshot_KeepMe.json"
-        (Test-Path $testProtectedBackups) | Should -BeTrue
-        (Test-Path $testSnapshotFile) | Should -BeTrue
-
-        # Run cleanup again
-        $null = Clear-DebloatTempSession -TempRoot $env:TEMP
-
-        # Ensure backup folder and snapshot file are 100% untouched
-        (Test-Path $testProtectedBackups) | Should -BeTrue
-        (Test-Path $testSnapshotFile) | Should -BeTrue
+        $null = Clear-DebloatTempSession -TempRoot $root -Confirm:$false
+        Test-Path (Join-Path $root "NHWinDebloater_0123abcd") | Should -BeFalse
+        Test-Path (Join-Path $root "NHWinDebloater_4567cdef") | Should -BeTrue -Because "it can belong to a copy that is still running"
+        Test-Path (Join-Path $root "NHWinDebloater_Backups") | Should -BeTrue
+        Test-Path (Join-Path $root "OtherProgram_0123abcd") | Should -BeTrue
     }
 }
 
 Describe "Deep Debloat, Service Optimization & Start Menu Recovery" {
-    It "Executes Remove-OneDriveDeep in preview mode without error" {
-        $ops = Remove-OneDriveDeep -WhatIf
-        $ops | Should -Not -BeNullOrEmpty
-    }
-
     It "Executes Clear-StartMenuCloudStubs in preview mode without error" {
         $ops = Clear-StartMenuCloudStubs -WhatIf
         $ops | Should -Not -BeNullOrEmpty
@@ -832,8 +632,9 @@ Describe "v1.3.2 Hybrid App Discovery, Safe Registry, Services & Power Options" 
     It "Supports Solitaire deprovisioning and Copilot WhatIf preview" {
         (Register-DeprovisionedAppxKey -PackageFamilyName "Microsoft.MicrosoftSolitaireCollection_8wekyb3d8bbwe" -WhatIf) | Should -BeTrue
         $remRes = Remove-DebloatApp -AppIdList @("Microsoft.MicrosoftSolitaireCollection", "Microsoft.Copilot") -PresetsPath $presetsPath -WhatIf
-        $remRes.Count | Should -Be 2
-        ($remRes | Where-Object { $_.Status -eq "Preview" }).Count | Should -Be 2
+        @($remRes).Count | Should -Be 2
+        # Apps that the test PC does not have are reported as such, also in a preview
+        @($remRes | Where-Object { $_.Status -notin @("Preview", "Skipped - Not Installed") }).Count | Should -Be 0
     }
 
     It "Executes BitLocker auto-encryption prevention and Windows Spotlight WhatIf safely" {
@@ -901,38 +702,46 @@ Describe "v1.3.4 Media Codec Protection & OneDrive/Copilot Multi-Method Retry" {
         ($remResults | Where-Object { $_.Status -eq "SkippedProtected" }).Count | Should -Be 8
     }
 
-    It "Invokes secondary winget retry fallback when OneDrive remains installed after primary uninstall" {
+    It "Tries winget once when OneDrive is still there after its uninstaller, and reports the failure" {
         Mock -ModuleName AppManager Get-Process { return $null }
         Mock -ModuleName AppManager Get-OneDriveInstallInfo {
             return [PSCustomObject]@{
-                IsInstalled    = $true
-                Win32Installed = $false
-                AppxInstalled  = $true
-                SetupPath      = $null
-                SetupPaths     = @()
-                AppxPackages   = @()
+                IsInstalled = $true; PerUserInstalled = $true; MachineInstalled = $false; Win32Installed = $true; AppxInstalled = $false
+                SetupPath = "C:\Fake\OneDriveSetup.exe"; MachineSetupPath = $null; SetupPaths = @("C:\Fake\OneDriveSetup.exe"); AppxPackages = @()
             }
         }
         Mock -ModuleName AppManager Get-AppxProvisionedPackage { return @() }
         Mock -ModuleName AppManager Get-AppxPackage { return @() }
         Mock -ModuleName AppManager Invoke-WingetUninstallRetry { return $true }
+        Mock -ModuleName AppManager Invoke-HiddenProcess { return 0 }
+        Mock -ModuleName AppManager Start-Sleep { }
+        Mock -ModuleName AppManager Test-OneDriveFolderRedirect { return [PSCustomObject]@{ IsRedirected = $false; Folders = @() } }
+        Mock -ModuleName AppManager Test-ElevatedAsOtherUser { return $false }
+        # Never touch the real sign-in entry of the PC the tests run on
+        Mock -ModuleName AppManager Get-ItemProperty { return $null }
+        Mock -ModuleName AppManager Remove-ItemProperty { return $null }
 
-        $res = Remove-DebloatApp -AppIdList @("Microsoft.OneDrive") -PresetsPath $presetsPath -Confirm:$false
-        $res.Status | Should -Be "Success"
-        Should -Invoke -ModuleName AppManager -CommandName Invoke-WingetUninstallRetry -Times 2
+        $res = Remove-DebloatApp -AppIdList @("Microsoft.OneDrive") -TargetScope "CurrentUser" -PresetsPath $presetsPath -Confirm:$false
+        $res.Status | Should -Be "Failed"
+        Should -Invoke -ModuleName AppManager -CommandName Invoke-WingetUninstallRetry -Times 1 -Exactly
     }
 
-    It "Invokes secondary winget retry fallback when Copilot remains installed after primary uninstall" {
+    It "Removes the Store version of Copilot with winget and checks that it is gone" {
         Mock -ModuleName AppManager Get-Process { return $null }
         Mock -ModuleName AppManager Get-AppxProvisionedPackage { return @() }
         Mock -ModuleName AppManager Get-AppxPackage { return @() }
-        Mock -ModuleName AppManager Invoke-WingetUninstallRetry { return $true }
-        Mock -ModuleName AppManager New-Item { return $null }
-        Mock -ModuleName AppManager New-ItemProperty { return $null }
-
-        $res = Remove-DebloatApp -AppIdList @("Microsoft.Copilot") -PresetsPath $presetsPath -Confirm:$false
-        $res.Status | Should -Be "Success"
-        Should -Invoke -ModuleName AppManager -CommandName Invoke-WingetUninstallRetry -Times 2
+        Mock -ModuleName AppManager Test-ElevatedAsOtherUser { return $false }
+        Mock -ModuleName AppManager Start-Sleep { }
+        Mock -ModuleName AppManager Set-RecordedRegistryValue { return $null }
+        $global:NHTestWingetRemoved = $false
+        Mock -ModuleName AppManager Invoke-WingetUninstallRetry { $global:NHTestWingetRemoved = $true; return $true }
+        Mock -ModuleName AppManager Get-WingetPackageState { if ($global:NHTestWingetRemoved) { "NotInstalled" } else { "Installed" } }
+        try {
+            $res = Remove-DebloatApp -AppIdList @("Microsoft.Copilot") -TargetScope "CurrentUser" -PresetsPath $presetsPath -Confirm:$false
+            $res.Status | Should -Be "Success"
+            Should -Invoke -ModuleName AppManager -CommandName Invoke-WingetUninstallRetry -Times 1 -Exactly
+        }
+        finally { Remove-Variable -Name NHTestWingetRemoved -Scope Global -ErrorAction SilentlyContinue }
     }
 }
 
@@ -1128,11 +937,12 @@ Describe "v1.4.0 Phase 3: Hardware Control Panels, Scope Separation & Compatibil
         Mock -ModuleName AppManager Get-AppxPackage {
             return @([PSCustomObject]@{ Name = "Microsoft.WindowsStore"; Dependencies = @("Microsoft.VCLibs.140.00") })
         }
-        (Test-HasProtectedDependent -AppId "Microsoft.VCLibs.140.00" -PresetsPath $presetsPath) | Should -BeTrue
+        (Test-HasProtectedDependent -AppId "Microsoft.VCLibs.140.00") | Should -BeTrue
     }
 
     It "Reports 'Skipped - Not Installed' honestly when package is absent and supports separated scopes" {
         Mock -ModuleName AppManager Test-HasProtectedDependent { return $false }
+        Mock -ModuleName AppManager Test-ElevatedAsOtherUser { return $false }
         Mock -ModuleName AppManager Get-AppxPackage { return @() }
         Mock -ModuleName AppManager Get-AppxProvisionedPackage { return @() }
 
@@ -1175,31 +985,29 @@ Describe "v1.4.0 Phase 3: Hardware Control Panels, Scope Separation & Compatibil
 }
 
 Describe "Core Bugfix Verification" {
-    It "Skips HideGalleryNav when NH_DEBLOAT_TARGET_SCOPE is CurrentUser" {
+    It "Previews HideGalleryNav for the current user, because it is a setting of the account" {
         $prevScope = $env:NH_DEBLOAT_TARGET_SCOPE
         try {
             $env:NH_DEBLOAT_TARGET_SCOPE = "CurrentUser"
             $res = Set-ShellSetting -SettingId "HideGalleryNav" -WhatIf
-            $res[0].Status | Should -Be "Skipped (CurrentUser scope)"
+            $res[0].Status | Should -Be "Preview"
         } finally {
             $env:NH_DEBLOAT_TARGET_SCOPE = $prevScope
         }
     }
 
-    It "Loops over all matched Copilot packages in Set-CopilotAITweak -RemoveAppxPackage" {
-        Mock -ModuleName SystemTweaks Get-AppxPackage {
-            return @(
-                [PSCustomObject]@{ Name = "Microsoft.Copilot"; PackageFullName = "Microsoft.Copilot_1.0_x64__8wekyb3d8bbwe" }
-                [PSCustomObject]@{ Name = "Microsoft.Copilot.Extra"; PackageFullName = "Microsoft.Copilot.Extra_1.0_x64__8wekyb3d8bbwe" }
-            )
-        } -ParameterFilter { $Name -eq "*Microsoft.Copilot*" }
-        Mock -ModuleName SystemTweaks Get-AppxPackage { return @() } -ParameterFilter { $Name -eq "*Microsoft.Windows.Copilot*" }
-        Mock -ModuleName SystemTweaks Remove-AppxPackage { return $null }
-
-        $res = Set-CopilotAITweak -DisableCopilot $true -RemoveAppxPackage $true -Confirm:$false -WhatIf:$false
-        $removed = @($res | Where-Object { $_.Path -eq "AppX" -and $_.Status -eq "Success" })
-        $removed.Count | Should -Be 2
-        Should -Invoke -ModuleName SystemTweaks Remove-AppxPackage -Times 2
+    It "Leaves the removal of the Copilot app to the app engine, with the chosen scope" {
+        Mock -ModuleName SystemTweaks Remove-DebloatApp { return [PSCustomObject]@{ AppId = "Microsoft.Copilot"; Status = "Success"; Message = "" } }
+        # Never write the real Copilot policy of the PC the tests run on
+        Mock -ModuleName SystemTweaks Set-TweakRegistryValue { return [PSCustomObject]@{ Path = $Path; Name = $Name; Status = "Success" } }
+        $prevScope = $env:NH_DEBLOAT_TARGET_SCOPE
+        try {
+            $env:NH_DEBLOAT_TARGET_SCOPE = "CurrentUser"
+            $res = Set-CopilotAITweak -DisableCopilot $true -RemoveAppxPackage $true -Confirm:$false -WhatIf:$false
+        }
+        finally { $env:NH_DEBLOAT_TARGET_SCOPE = $prevScope }
+        @($res | Where-Object { $_.Path -eq "AppX" -and $_.Status -eq "Success" }).Count | Should -Be 1
+        Should -Invoke -ModuleName SystemTweaks Remove-DebloatApp -Times 1 -Exactly -ParameterFilter { $TargetScope -eq "CurrentUser" }
     }
 
     It "Does not write Start Menu backup files when Clear-StartMenuCloudStubs -WhatIf is active" {
@@ -1250,6 +1058,7 @@ Describe "Core Bugfix Verification" {
             Remove-ItemProperty -Path $regTestPath -Name "TestDWord" -Force
             Remove-ItemProperty -Path $regTestPath -Name "TestStr" -Force
 
+            Mock -ModuleName SystemTweaks Test-KnownTweakValue { return $true }
             $rest = @(Restore-RegistrySnapshot -SnapshotPath $snapFile -Confirm:$false)
             @($rest | Where-Object { $_.Status -eq "Restored" }).Count | Should -Be 2
 

@@ -1,102 +1,91 @@
-# Features & System Optimizations
+# Features & Settings
 
-NH Win Debloater provides a comprehensive suite of optimization modules divided across logical categories. Every setting is safe, reversible, and fully auditable.
+The window shows all settings on one page, in cards. You can search them, hide what Windows already has, and read what a setting does in the strip below. Some cards have drop-downs with *No change* as the first choice.
 
----
+Only settings that most people do not miss are ticked at the start. Everything is recorded before it is changed and can be undone, except where noted. See [[Reverting-Changes|Reverting Changes]].
 
-## 1. Privacy & Telemetry Protection
-
-Windows 10 and 11 collect extensive diagnostic data, user behavior logs, and typing telemetry by default. The **Privacy & Search** module enforces group policies and user settings to halt telemetry collection:
-
-- **Disable Windows Telemetry:** Configures `AllowTelemetry = 0` via both machine and user policies to restrict telemetry to the lowest enterprise-permissible tier.
-- **Disable Advertising ID:** Disables personalized advertisement profiling across Microsoft services and store applications.
-- **Disable Customer Experience Improvement Program (CEIP):** Disables scheduled CEIP telemetry tasks in Task Scheduler (`Microsoft\Windows\Customer Experience Improvement Program`).
-- **Disable Typing & Inking Telemetry:** Stops sending handwriting samples, voice transcriptions, and keystroke metrics to cloud servers.
-- **Disable Diagnostic Data Collection:** Blocks background transmission of system crash dumps and user habit logs.
+Settings of the PC (policies, scheduled tasks) are skipped if you choose **Current User**. For other people who already have an account on the PC, personal settings are not changed in any scope.
 
 ---
 
-## 2. Dedicated AI Integration Suite
+## 1. Privacy & search
 
-Modern Windows releases integrate AI assistants, cloud neural processing, and continuous activity snapshots directly into the operating system shell. The **AI Integration** module provides granular control:
-
-- **Deep Windows Copilot Removal:** Disables Copilot policies (`TurnOffWindowsCopilot = 1`), removes `Microsoft.Copilot` and `Microsoft.Windows.Ai.Copilot.Provider` Appx packages, and hides taskbar Copilot buttons.
-- **Disable Windows Recall (Copilot+ PCs):** Disables snapshot capture and local image indexing (`DisableAIDataAnalysis = 1`), preventing screenshots of active applications from being recorded.
-- **Disable Click To Do:** Disables contextual AI object recognition flyouts on desktop content (`ClickToDoEnabled = 0`).
-- **Disable Paint AI Generation:** Suppresses cloud-based Image Creator and Cocreator neural network generation inside Microsoft Paint.
-- **Disable Notepad AI Rewrite & Text Generation:** Disables AI rewrite suggestions and inline generative models within Windows Notepad.
-- **Disable AI Telemetry & Data Analysis:** Blocks background telemetry pipelines dedicated to feeding local AI models.
+- **Diagnostic data:** sets the `AllowTelemetry` policy to the lowest level your edition supports. Home and Pro still send required diagnostic data.
+- **Web search in Start:** turns off Bing results and search box suggestions.
+- **Advertising ID** and **tailored experiences** off.
+- **Activity history** off.
+- **Telemetry tasks:** turns off the Consolidator, Compatibility Appraiser and ProgramDataUpdater tasks, where they exist. Without the Appraiser, the information whether the next feature update fits your PC can be missing or old.
 
 ---
 
-## 3. Shell & Taskbar Customization
-
-Restores a clean, distraction-free desktop environment with classic responsiveness:
-
-- **Classic Windows 10 Context Menu:** Restores the comprehensive right-click context menu in Windows 11 via `{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}` registration without third-party shell patchers.
-- **Taskbar Icon Alignment:** Centers or left-aligns taskbar buttons to your personal preference.
-- **Disable Search Highlights & Web Suggestions:** Removes Bing trending searches, cartoon doodles, and web previews from the Start Menu search bar.
-- **Hide Gallery from File Explorer:** Cleans up the Windows 11 File Explorer navigation pane by removing the intrusive "Gallery" namespace.
-- **Launch File Explorer to "This PC":** Configures File Explorer to open directly to drive partitions instead of Home/Quick Access.
-- **Disable Snap Assist Flyout:** Stops the popup suggestions window from obscuring screen real estate when dragging or docking windows.
-- **Disable Widgets / News Feed:** Disables the MSN news and stocks widget feed (`TaskbarDa = 0`).
-- **Enable Compact View:** Reduces excessive row padding inside File Explorer folders.
-- **Show Hidden Files & File Extensions:** Enables display of file extensions and hidden items for system transparency.
+Not ticked: typing and pen data, online speech recognition (voice typing stops working), languages sent to websites, recently opened files, Find my device, and location for the whole PC (maps, weather and the automatic time zone lose it).
 
 ---
 
-## 4. Gaming & Hardware Performance
+## 2. AI features
 
-Optimizes CPU scheduling, eliminates input latency, and frees system RAM for games and high-throughput workloads:
-
-- **Disable Game DVR & Background Recording:** Prevents `bcastdvr.exe` and Game Bar from capturing background video buffers, reducing frame drops and input stuttering.
-- **Disable Windows Power Throttling:** Configures power policies so background threads do not forcefully downclock during intensive gaming sessions.
-- **Disable Mouse Pointer Precision Acceleration:** Enforces strict linear `1:1` raw mouse input curves, eliminating Windows cursor acceleration for twitch accuracy.
-- **Disable Sticky Keys Accessibility Hotkey:** Prevents the repetitive-Shift shortcut popup from interrupting gameplay.
-- **Disable Fast Startup (Optional):** Prevents kernel hibernation corruption and ensures clean kernel refreshes across shutdowns.
-- **Reclaim Hibernation Storage (`hiberfil.sys`):** Reclaims gigabytes of SSD storage on desktop gaming rigs by disabling unused hibernation files.
+- **Copilot sidebar:** turns off the older Copilot sidebar and taskbar button. The current Copilot app is only affected if you also choose to remove it.
+- **Recall and Click to Do:** turned off by policy. **Windows then deletes saved Recall snapshots for good. Undo cannot bring them back.** Microsoft documents the Click to Do policy for Insider builds only.
+- **Edge:** turns off the sidebar and Compose. The Copilot icon can stay.
+- **Paint and Notepad:** turns off their AI features by policy, on Windows and app versions that support it.
+- **Chrome (not ticked):** turns off its AI features by policy. Chrome then says it is managed by your organisation.
 
 ---
 
-## 5. System Extras & Commercial Promos
+## 3. Taskbar, Start & File Explorer
 
-Cleans up commercial bloatware and sponsored consumer nudges embedded into Windows:
-
-- **Disable Consumer Promos & Automatic App Installs:** Enforces `DisableWindowsConsumerFeatures = 1` to stop Windows from silently installing Candy Crush, TikTok, or streaming apps.
-- **Disable Start Menu & Lock Screen Tips:** Removes "Fun Facts", advertising tips, and Microsoft Edge nudges from the lock screen.
-- **Disable Edge Background Pre-launch:** Stops Microsoft Edge processes from running at system startup when Edge is not your active browser.
-
----
-
-## 6. Safe Background Service & Startup Optimization
-
-Safely reclaims hundreds of megabytes of working memory by tuning non-essential background daemons to `Manual` or `Disabled`:
-
-- **Curated Safe Services:** `DiagTrack` (Connected User Experiences and Telemetry), `dmwappushservice` (WAP Push Message Routing), `RetailDemo` (Retail Demo Service), `MapsBroker` (Downloaded Maps Manager), `WerSvc` (Windows Error Reporting), `wisvc` (Windows Insider Service), `Fax`, and `PhoneSvc`.
-- **High-RAM Autostart Trimming:** Trims Edge Startup Boost (`StartupBoostEnabled = 0`, `BackgroundModeEnabled = 0`), OneDrive autostart polling, and Teams auto-updater routines.
-- **Strict Safety Protection:** Guarantees 0 modification to Windows Defender (`WinDefend`), Windows Update (`wuauserv`), Audio Endpoint (`AudioSrv`), Network/DHCP (`Dhcp`), Bluetooth (`bthserv`), and GPU drivers.
-- **Reversibility:** Original service startup modes are automatically captured in timestamped snapshots and can be restored in 1 click.
+- Classic right-click menu of Windows 10
+- Taskbar on the left, "End task" in the taskbar menu, hide Chat
+- Widgets: for All Users the whole Widgets feature is turned off. In other scopes only the taskbar button. Newer Windows versions can refuse both changes; the result page then says where to switch Widgets off yourself
+- Search highlights off
+- Hide the Recommended section in Start. This also stops Windows from recording which apps you start, so "most used" stays empty
+- Remove pinned Start tiles, with a backup of your layout first
+- Hide OneDrive or Gallery in File Explorer, hide 3D Objects (Windows 10)
+- Open File Explorer at This PC, show file extensions, show hidden files, compact view
+- Snap suggestions off. This also turns off snap groups and the snap bar. The layout popup on the maximize button has its own option
+- Drop-downs: search on the taskbar, grouping of windows, taskbar on several screens, list of all apps in Start, where File Explorer opens, drive letters, browser tabs in Alt+Tab
+- Also possible: hide Task View, seconds in the clock, last used window on click, full path in the title, hide Home, USB drives listed once, and three entries of the full right-click menu
 
 ---
 
-## 7. Deep App, Stub & Cloud Bloat Removal
+## 4. Gaming & performance
 
-- **Deep OneDrive Removal:** Terminates running processes, runs official uninstaller (`OneDriveSetup.exe /uninstall`), removes `Microsoft.OneDriveSync` Appx packages, unpins Explorer navigation namespace `{018D5C66-4533-4307-9B53-224DE2ED1FE6}`, and clears Run registry keys.
-- **Start Menu Cloud Stub Purge:** Disables Content Delivery Manager pre-installed application stubs (`SubscribedContent-*`), stops silent downloads, and backs up & cleans pinned stub layouts (`start.bin` / `start2.bin`).
-
----
-
-## 8. Sysprep & Default User Profile Hive Synchronization (v1.3.1)
-
-- **Native Hive Mount Engine (`Mount-DefaultUserHive` & `Dismount-DefaultUserHive`):** Safely mounts the Default User registry hive at `C:\Users\Default\NTUSER.DAT` into `HKLM\NHDefaultUser`.
-- **Golden Image & Multi-User Deployment:** Replicates current user optimization rules directly to the Default User template. Every new local account, active directory domain user, or sysprep provisioned workstation automatically boots into a clean, debloated environment.
-- **Safe Handle Deallocation:** Uses multi-pass .NET Garbage Collection (`[GC]::Collect()`) and provider handle synchronization to guarantee clean dismounting without file locks.
+- **Game DVR:** turns off background recording and the Game Bar recording features. Not ticked by Recommended in the window, but part of `-Silent` and text menu option 4.
+- **Update sharing:** Windows no longer uploads updates to other PCs.
+- **Mouse acceleration** off, **Sticky Keys prompt** (Shift five times) off.
+- **Edge background mode** and Startup Boost off. Chrome in the background can be turned off too.
 
 ---
 
-## 9. Stage 3 Deployment / Pre-Apply Summary & Safety Inspection (v1.3.1)
+## 5. Extras
 
-- **Pre-Execution Visibility:** Provides a complete pre-apply deployment summary before mutating system settings or removing packages.
-- **Dynamic Configuration Display:** Displays live Target Scope (Current User, All Users, or Sysprep Default Profile), Execution Mode (Live vs Dry-Run Simulation), and concise change summaries.
-- **Integrated Safety Checkpoints:** Features independent safety toggles for System Restore Point creation, pre-tweak Registry Snapshots, Explorer process restart, and Dry-Run mode.
-- **Embedded WhatIf Inspection Terminal:** Maintainers and power users can run an instant dry-run preview directly within Stage 3 to review scheduled registry edits and app deletions before clicking **Apply Changes**.
+- **Suggested apps:** stops Windows from installing promoted apps by itself. Home and Pro ignore the policy; the per-user values do the work there.
+- **Lock screen tips**, **suggested content in Settings**, **Spotlight** and **Edge promotions** off. The Home page in Settings stays.
+- **Background apps:** Store apps no longer run in the background. Closed apps such as mail, messengers or alarms can then miss notifications.
+- **Storage Sense** off.
+- **Prompts:** no feedback questions, no 'finish setting up your PC' page, no offers in File Explorer.
+- **Look:** dark colours, no transparency, fewer animations.
+- **System (not ticked):** all notifications off, Fast Startup off, no start delay for programs, no lock screen picture, no network during modern standby, Num Lock at sign-in.
+- **BitLocker (not ticked):** stops the automatic encryption of new PCs. Drives that are already encrypted stay encrypted.
+- **Windows Update (not ticked):** no restart while someone is signed in, no early features, no drivers, no apps of connected devices. Security updates still arrive.
+- **Brave (not ticked):** Rewards, Wallet, VPN and AI off.
+
+---
+
+## 6. Not included
+
+The window and the text menu do not turn off Windows Update or Microsoft Defender, do not remove Edge, and do not change Windows services, power plans or installed drivers.
+
+---
+
+## 7. New accounts
+
+Windows copies the Default profile for every new account. In the scopes **All Users** and **Default User** the tool writes the same settings into that profile, so accounts created later start with them. Only the settings you ticked are written, never your other personal settings. The right-click menu and File Explorer entries that Windows stores per user cannot be set this way.
+
+**Default User** leaves your own account alone, but policies of the PC still apply to everybody.
+
+---
+
+## 8. Before you apply
+
+The review page shows scope, settings and a safety rating. You can preview every change there, ask for a Windows restore point and choose whether Explorer restarts.

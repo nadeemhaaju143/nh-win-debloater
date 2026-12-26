@@ -1,928 +1,1075 @@
 [
     {
-        "AppId": "Clipchamp.Clipchamp",
-        "DisplayName": "Clipchamp.Clipchamp",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.3DBuilder",
-        "DisplayName": "Microsoft.3DBuilder",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.549981C3F5F10",
-        "DisplayName": "Microsoft.549981C3F5F10",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.BingFinance",
-        "DisplayName": "Microsoft.BingFinance",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.BingFoodAndDrink",
-        "DisplayName": "Microsoft.BingFoodAndDrink",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.BingHealthAndFitness",
-        "DisplayName": "Microsoft.BingHealthAndFitness",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
         "AppId": "Microsoft.BingNews",
-        "DisplayName": "Microsoft.BingNews",
+        "DisplayName": "Microsoft News",
+        "Description": "News from MSN",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.BingSports",
-        "DisplayName": "Microsoft.BingSports",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.BingTranslator",
-        "DisplayName": "Microsoft.BingTranslator",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.BingTravel",
-        "DisplayName": "Microsoft.BingTravel",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHVFW"
     },
     {
         "AppId": "Microsoft.BingWeather",
-        "DisplayName": "Microsoft.BingWeather",
+        "DisplayName": "MSN Weather",
+        "Description": "Weather forecast with ads",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3Q2"
     },
     {
-        "AppId": "Microsoft.Edge.GameAssist",
-        "DisplayName": "Microsoft.Edge.GameAssist",
+        "AppId": "Microsoft.BingFinance",
+        "DisplayName": "MSN Money",
+        "Description": "Stock prices and money news",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHV4V"
     },
     {
-        "AppId": "Microsoft.ZuneVideo",
-        "DisplayName": "Microsoft.ZuneVideo",
+        "AppId": "Microsoft.BingSports",
+        "DisplayName": "MSN Sports",
+        "Description": "Results and sports news",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHVH4"
     },
     {
-        "AppId": "5319275A.WhatsAppDesktop",
-        "DisplayName": "5319275A.WhatsAppDesktop",
+        "AppId": "Microsoft.BingFoodAndDrink",
+        "DisplayName": "MSN Food & Drink",
+        "Description": "Recipes; no longer developed",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHV61"
     },
     {
-        "AppId": "Facebook.InstagramBeta",
-        "DisplayName": "Facebook.InstagramBeta",
+        "AppId": "Microsoft.BingHealthAndFitness",
+        "DisplayName": "MSN Health & Fitness",
+        "Description": "Health tips; no longer developed",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3Q5"
     },
     {
-        "AppId": "7EE7776C.LinkedInforWindows",
-        "DisplayName": "7EE7776C.LinkedInforWindows",
+        "AppId": "Microsoft.BingTravel",
+        "DisplayName": "MSN Travel",
+        "Description": "Travel tips; no longer developed",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3FT"
     },
     {
-        "AppId": "Microsoft.Windows.AIHub",
-        "DisplayName": "Microsoft.Windows.AIHub",
+        "AppId": "Microsoft.BingTranslator",
+        "DisplayName": "Microsoft Translator",
+        "Description": "Translates text and speech",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3PG"
     },
     {
-        "AppId": "Microsoft.PCManager",
-        "DisplayName": "Microsoft.PCManager",
+        "AppId": "Microsoft.BingSearch",
+        "DisplayName": "Bing Search",
+        "Description": "Adds web results to the Windows search",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.MicrosoftPCManager",
-        "DisplayName": "Microsoft.MicrosoftPCManager",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9NZBF4GT040C"
     },
     {
         "AppId": "Microsoft.Getstarted",
-        "DisplayName": "Microsoft.Getstarted",
+        "DisplayName": "Tips",
+        "Description": "Introduction to Windows features",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Messaging",
-        "DisplayName": "Microsoft.Messaging",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Microsoft3DViewer",
-        "DisplayName": "Microsoft.Microsoft3DViewer",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.MicrosoftJournal",
-        "DisplayName": "Microsoft.MicrosoftJournal",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.MicrosoftOfficeHub",
-        "DisplayName": "Microsoft.MicrosoftOfficeHub",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.MicrosoftPowerBIForWindows",
-        "DisplayName": "Microsoft.MicrosoftPowerBIForWindows",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.MicrosoftSolitaireCollection",
-        "DisplayName": "Microsoft.MicrosoftSolitaireCollection",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.MixedReality.Portal",
-        "DisplayName": "Microsoft.MixedReality.Portal",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.NetworkSpeedTest",
-        "DisplayName": "Microsoft.NetworkSpeedTest",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Office.OneNote",
-        "DisplayName": "Microsoft.Office.OneNote",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Office.Sway",
-        "DisplayName": "Microsoft.Office.Sway",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.OneConnect",
-        "DisplayName": "Microsoft.OneConnect",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Print3D",
-        "DisplayName": "Microsoft.Print3D",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.PowerAutomateDesktop",
-        "DisplayName": "Microsoft.PowerAutomateDesktop",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.SkypeApp",
-        "DisplayName": "Microsoft.SkypeApp",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Todos",
-        "DisplayName": "Microsoft.Todos",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Windows.DevHome",
-        "DisplayName": "Microsoft.Windows.DevHome",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRDTBJJ"
     },
     {
         "AppId": "Microsoft.WindowsFeedbackHub",
-        "DisplayName": "Microsoft.WindowsFeedbackHub",
+        "DisplayName": "Feedback Hub",
+        "Description": "Sends problem reports and ideas to Microsoft",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH4R32N"
     },
     {
-        "AppId": "Microsoft.WindowsMaps",
-        "DisplayName": "Microsoft.WindowsMaps",
+        "AppId": "Microsoft.549981C3F5F10",
+        "DisplayName": "Cortana",
+        "Description": "The old voice assistant; Microsoft has ended it",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9NFFX4SZZ23L"
     },
     {
-        "AppId": "Microsoft.XboxApp",
-        "DisplayName": "Microsoft.XboxApp",
+        "AppId": "Microsoft.MicrosoftSolitaireCollection",
+        "DisplayName": "Solitaire Collection",
+        "Description": "Card games with ads",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHWD2"
     },
     {
-        "AppId": "MicrosoftCorporationII.MicrosoftFamily",
-        "DisplayName": "MicrosoftCorporationII.MicrosoftFamily",
+        "AppId": "Clipchamp.Clipchamp",
+        "DisplayName": "Clipchamp",
+        "Description": "Video editor of Microsoft",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9P1J8S7CCWWT"
     },
     {
-        "AppId": "MicrosoftCorporationII.QuickAssist",
-        "DisplayName": "MicrosoftCorporationII.QuickAssist",
+        "AppId": "Microsoft.3DBuilder",
+        "DisplayName": "3D Builder",
+        "Description": "Prepares models for 3D printing",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3T6"
     },
     {
-        "AppId": "MicrosoftTeams",
-        "DisplayName": "MicrosoftTeams",
+        "AppId": "Microsoft.Microsoft3DViewer",
+        "DisplayName": "3D Viewer",
+        "Description": "Shows 3D models",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH42THS"
+    },
+    {
+        "AppId": "Microsoft.Print3D",
+        "DisplayName": "Print 3D",
+        "Description": "Sends models to a 3D printer",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PBPCH085S3S"
+    },
+    {
+        "AppId": "Microsoft.MixedReality.Portal",
+        "DisplayName": "Mixed Reality Portal",
+        "Description": "For VR headsets that Microsoft no longer supports",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NG1H8B3ZC7M"
+    },
+    {
+        "AppId": "Microsoft.MicrosoftOfficeHub",
+        "DisplayName": "Microsoft 365",
+        "Description": "Start page for Office; Word and Excel stay",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRD29V9"
+    },
+    {
+        "AppId": "Microsoft.Office.OneNote",
+        "DisplayName": "OneNote for Windows 10",
+        "Description": "The old OneNote app",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHVJL"
+    },
+    {
+        "AppId": "Microsoft.Office.Sway",
+        "DisplayName": "Sway",
+        "Description": "Makes web presentations",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRD2G0J"
+    },
+    {
+        "AppId": "Microsoft.MicrosoftPowerBIForWindows",
+        "DisplayName": "Power BI",
+        "Description": "Shows business reports",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGGZLXN1"
+    },
+    {
+        "AppId": "Microsoft.PowerAutomateDesktop",
+        "DisplayName": "Power Automate",
+        "Description": "Automates repeated steps",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NFTCH6J7FHV"
+    },
+    {
+        "AppId": "Microsoft.MicrosoftJournal",
+        "DisplayName": "Microsoft Journal",
+        "Description": "Handwritten notes with a pen",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9N318R854RHH"
+    },
+    {
+        "AppId": "Microsoft.Todos",
+        "DisplayName": "Microsoft To Do",
+        "Description": "Task lists",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH5R558"
+    },
+    {
+        "AppId": "Microsoft.People",
+        "DisplayName": "People",
+        "Description": "The old address book",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH10PG8"
+    },
+    {
+        "AppId": "Microsoft.windowscommunicationsapps",
+        "DisplayName": "Mail and Calendar",
+        "Description": "The old mail and calendar apps",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHVQM"
+    },
+    {
+        "AppId": "Microsoft.Messaging",
+        "DisplayName": "Microsoft Messaging",
+        "Description": "SMS on PCs with a SIM card",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJBQ6"
+    },
+    {
+        "AppId": "Microsoft.OneConnect",
+        "DisplayName": "Mobile Plans",
+        "Description": "Buys mobile data for PCs with a SIM card",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH5PNB1"
+    },
+    {
+        "AppId": "Microsoft.SkypeApp",
+        "DisplayName": "Skype",
+        "Description": "Calls and chat; Microsoft has ended Skype",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
         "AppId": "MSTeams",
-        "DisplayName": "MSTeams",
+        "DisplayName": "Microsoft Teams",
+        "Description": "Chat and video meetings",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
-        "AppId": "ACGMediaPlayer",
-        "DisplayName": "ACGMediaPlayer",
+        "AppId": "MicrosoftTeams",
+        "DisplayName": "Microsoft Teams (older version)",
+        "Description": "The private Teams of early Windows 11",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
-        "AppId": "ActiproSoftwareLLC",
-        "DisplayName": "ActiproSoftwareLLC",
+        "AppId": "MicrosoftCorporationII.QuickAssist",
+        "DisplayName": "Quick Assist",
+        "Description": "Gets or gives help over the internet",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9P7BP5VNWKX5"
+    },
+    {
+        "AppId": "MicrosoftCorporationII.MicrosoftFamily",
+        "DisplayName": "Microsoft Family",
+        "Description": "Rules and screen time for children",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PDJDJS743XF"
+    },
+    {
+        "AppId": "Microsoft.GetHelp",
+        "DisplayName": "Get Help",
+        "Description": "Support chat; Windows troubleshooters open in it",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PKDZBMV1H3T"
+    },
+    {
+        "AppId": "MicrosoftWindows.CrossDevice",
+        "DisplayName": "Cross Device Experience",
+        "Description": "Connects Windows with your phone",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NTXGKQ8P7N0"
+    },
+    {
+        "AppId": "Microsoft.WindowsMaps",
+        "DisplayName": "Windows Maps",
+        "Description": "Offline maps; Microsoft has ended them",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRDTBVB"
+    },
+    {
+        "AppId": "Microsoft.ZuneVideo",
+        "DisplayName": "Movies & TV",
+        "Description": "Video player and bought films",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3P2"
+    },
+    {
+        "AppId": "Microsoft.NetworkSpeedTest",
+        "DisplayName": "Network Speed Test",
+        "Description": "Measures the internet speed",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHX52"
+    },
+    {
+        "AppId": "Microsoft.MicrosoftPCManager",
+        "DisplayName": "Microsoft PC Manager",
+        "Description": "Cleaning tool of Microsoft",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "Microsoft.MicrosoftPCManager",
+            "Microsoft.PCManager"
+        ],
+        "StoreId": "9PM860492SZD"
+    },
+    {
+        "AppId": "Microsoft.Windows.DevHome",
+        "DisplayName": "Dev Home",
+        "Description": "Dashboard for programmers; Microsoft has ended it",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9N8MHTPHNGVV"
+    },
+    {
+        "AppId": "Microsoft.Windows.AIHub",
+        "DisplayName": "AI Hub",
+        "Description": "Advertises AI apps",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
-        "AppId": "AdobeSystemsIncorporated.AdobePhotoshopExpress",
-        "DisplayName": "AdobeSystemsIncorporated.AdobePhotoshopExpress",
+        "AppId": "Microsoft.Edge.GameAssist",
+        "DisplayName": "Edge Game Assist",
+        "Description": "Edge inside the Xbox Game Bar",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
-        "AppId": "Amazon.com.Amazon",
-        "DisplayName": "Amazon.com.Amazon",
+        "AppId": "Microsoft.XboxApp",
+        "DisplayName": "Xbox Console Companion",
+        "Description": "The old Xbox app",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJBD8"
+    },
+    {
+        "AppId": "5319275A.WhatsAppDesktop",
+        "DisplayName": "WhatsApp",
+        "Description": "Chats; removing it also deletes its data on this PC",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NKSQGP7F2NH"
+    },
+    {
+        "AppId": "SpotifyAB.SpotifyMusic",
+        "DisplayName": "Spotify",
+        "Description": "Music streaming",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NCBCSZSJRSB"
+    },
+    {
+        "AppId": "4DF9E0F8.Netflix",
+        "DisplayName": "Netflix",
+        "Description": "Films and series",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3TJ"
     },
     {
         "AppId": "AmazonVideo.PrimeVideo",
-        "DisplayName": "AmazonVideo.PrimeVideo",
+        "DisplayName": "Prime Video",
+        "Description": "Films and series of Amazon",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9P6RC76MSMMJ"
     },
     {
-        "AppId": "Asphalt8Airborne",
-        "DisplayName": "Asphalt8Airborne",
+        "AppId": "Amazon.com.Amazon",
+        "DisplayName": "Amazon",
+        "Description": "Shopping",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AutodeskSketchBook",
-        "DisplayName": "AutodeskSketchBook",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "CaesarsSlotsFreeCasino",
-        "DisplayName": "CaesarsSlotsFreeCasino",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "COOKINGFEVER",
-        "DisplayName": "COOKINGFEVER",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "CyberLinkMediaSuiteEssentials",
-        "DisplayName": "CyberLinkMediaSuiteEssentials",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "DisneyMagicKingdoms",
-        "DisplayName": "DisneyMagicKingdoms",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ13V"
     },
     {
         "AppId": "Disney.37853FC22B2CE",
-        "DisplayName": "Disney.37853FC22B2CE",
+        "DisplayName": "Disney+",
+        "Description": "Films and series of Disney",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9NXQXXLFST89"
     },
     {
-        "AppId": "DrawboardPDF",
-        "DisplayName": "DrawboardPDF",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Duolingo-LearnLanguagesforFree",
-        "DisplayName": "Duolingo-LearnLanguagesforFree",
+        "AppId": "HULULLC.HULUPLUS",
+        "DisplayName": "Hulu",
+        "Description": "Films and series (USA)",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
         "AppId": "FACEBOOK.FACEBOOK",
-        "DisplayName": "FACEBOOK.FACEBOOK",
+        "DisplayName": "Facebook",
+        "Description": "Social network",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "FarmVille2CountryEscape",
-        "DisplayName": "FarmVille2CountryEscape",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Flipboard",
-        "DisplayName": "Flipboard",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "HiddenCity",
-        "DisplayName": "HiddenCity",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "HULULLC.HULUPLUS",
-        "DisplayName": "HULULLC.HULUPLUS",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "iHeartRadio",
-        "DisplayName": "iHeartRadio",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ2WL"
     },
     {
         "AppId": "Facebook.Instagram",
-        "DisplayName": "Facebook.Instagram",
+        "DisplayName": "Instagram",
+        "Description": "Photos and videos",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "Facebook.Instagram",
+            "Facebook.InstagramBeta"
+        ],
+        "StoreId": "9NBLGGH5LGVK"
     },
     {
-        "AppId": "king.com.BubbleWitch3Saga",
-        "DisplayName": "king.com.BubbleWitch3Saga",
+        "AppId": "BytedancePte.Ltd.TikTok",
+        "DisplayName": "TikTok",
+        "Description": "Short videos",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NH2GPH4JZS4"
+    },
+    {
+        "AppId": "7EE7776C.LinkedInforWindows",
+        "DisplayName": "LinkedIn",
+        "Description": "Network for work and jobs",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "7EE7776C.LinkedInforWindows",
+            "LinkedInforWindows"
+        ],
+        "StoreId": "9WZDNCRFJ4Q7"
+    },
+    {
+        "AppId": "PandoraMediaInc.29680B314EFC2",
+        "DisplayName": "Pandora",
+        "Description": "Internet radio (USA)",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "PandoraMediaInc.29680B314EFC2",
+            "PandoraMediaInc"
+        ],
+        "StoreId": "9WZDNCRFJ46V"
+    },
+    {
+        "AppId": "Flipboard.Flipboard",
+        "DisplayName": "Flipboard",
+        "Description": "News magazine",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "Flipboard.Flipboard",
+            "Flipboard"
+        ],
+        "StoreId": "9WZDNCRFJ32Q"
+    },
+    {
+        "AppId": "D5EA27B7.Duolingo-LearnLanguagesforFree",
+        "DisplayName": "Duolingo",
+        "Description": "Language courses",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "D5EA27B7.Duolingo-LearnLanguagesforFree",
+            "Duolingo-LearnLanguagesforFree"
+        ],
+        "StoreId": "9WZDNCRCV5XN"
+    },
+    {
+        "AppId": "AdobeSystemsIncorporated.AdobePhotoshopExpress",
+        "DisplayName": "Adobe Photoshop Express",
+        "Description": "Simple photo editing",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ27N"
+    },
+    {
+        "AppId": "89006A2E.AutodeskSketchBook",
+        "DisplayName": "SketchBook",
+        "Description": "Drawing",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "89006A2E.AutodeskSketchBook",
+            "AutodeskSketchBook"
+        ],
+        "StoreId": "9NBLGGH4VZW5"
+    },
+    {
+        "AppId": "2FE3CB00.PicsArt-PhotoStudio",
+        "DisplayName": "PicsArt",
+        "Description": "Photo editing",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "2FE3CB00.PicsArt-PhotoStudio",
+            "PicsArt-PhotoStudio"
+        ],
+        "StoreId": "9WZDNCRFJ10M"
+    },
+    {
+        "AppId": "ThumbmunkeysLtd.PhototasticCollage",
+        "DisplayName": "Phototastic Collage",
+        "Description": "Photo collages",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "ThumbmunkeysLtd.PhototasticCollage",
+            "PhototasticCollage"
+        ],
+        "StoreId": "9WZDNCRCWFTB"
+    },
+    {
+        "AppId": "WinZipComputing.WinZipUniversal",
+        "DisplayName": "WinZip Universal",
+        "Description": "Trial of a packing program",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "WinZipComputing.WinZipUniversal",
+            "WinZipUniversal"
+        ],
+        "StoreId": "9NBLGGH5Q1ZL"
+    },
+    {
+        "AppId": "ActiproSoftwareLLC.562882FEEB491",
+        "DisplayName": "Code Writer",
+        "Description": "Text editor for code",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "ActiproSoftwareLLC.562882FEEB491",
+            "ActiproSoftwareLLC"
+        ],
+        "StoreId": "9WZDNCRFHZDT"
+    },
+    {
+        "AppId": "Sidia.LiveWallpaper",
+        "DisplayName": "Live Wallpaper",
+        "Description": "Moving desktop pictures of Samsung",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
         "AppId": "king.com.CandyCrushSaga",
-        "DisplayName": "king.com.CandyCrushSaga",
+        "DisplayName": "Candy Crush Saga",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH18846"
     },
     {
         "AppId": "king.com.CandyCrushSodaSaga",
-        "DisplayName": "king.com.CandyCrushSodaSaga",
+        "DisplayName": "Candy Crush Soda Saga",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH1ZRPV"
     },
     {
-        "AppId": "LinkedInforWindows",
-        "DisplayName": "LinkedInforWindows",
+        "AppId": "king.com.BubbleWitch3Saga",
+        "DisplayName": "Bubble Witch 3 Saga",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9PHNB71MKR4J"
     },
     {
-        "AppId": "MarchofEmpires",
-        "DisplayName": "MarchofEmpires",
+        "AppId": "GAMELOFTSA.Asphalt8Airborne",
+        "DisplayName": "Asphalt 8",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "GAMELOFTSA.Asphalt8Airborne",
+            "Asphalt8Airborne"
+        ],
+        "StoreId": "9WZDNCRFJ26J"
     },
     {
-        "AppId": "4DF9E0F8.Netflix",
-        "DisplayName": "4DF9E0F8.Netflix",
+        "AppId": "A278AB0D.DisneyMagicKingdoms",
+        "DisplayName": "Disney Magic Kingdoms",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "A278AB0D.DisneyMagicKingdoms",
+            "DisneyMagicKingdoms"
+        ],
+        "StoreId": "9NBLGGH6BNG3"
     },
     {
-        "AppId": "NYTCrossword",
-        "DisplayName": "NYTCrossword",
+        "AppId": "A278AB0D.MarchofEmpires",
+        "DisplayName": "March of Empires",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "A278AB0D.MarchofEmpires",
+            "MarchofEmpires"
+        ],
+        "StoreId": "9NBLGGH33ZDV"
     },
     {
-        "AppId": "OneCalendar",
-        "DisplayName": "OneCalendar",
+        "AppId": "Nordcurrent.CookingFever",
+        "DisplayName": "Cooking Fever",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "Nordcurrent.CookingFever",
+            "COOKINGFEVER"
+        ],
+        "StoreId": "9NBLGGH1CQ7L"
     },
     {
-        "AppId": "PandoraMediaInc",
-        "DisplayName": "PandoraMediaInc",
+        "AppId": "828B5831.HiddenCityMysteryofShadows",
+        "DisplayName": "Hidden City",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "828B5831.HiddenCityMysteryofShadows",
+            "HiddenCity"
+        ],
+        "StoreId": "9NBLGGH6J6VK"
     },
     {
-        "AppId": "PhototasticCollage",
-        "DisplayName": "PhototasticCollage",
+        "AppId": "flaregamesGmbH.RoyalRevolt2",
+        "DisplayName": "Royal Revolt 2",
+        "Description": "Game with purchases",
         "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "PicsArt-PhotoStudio",
-        "DisplayName": "PicsArt-PhotoStudio",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "PolarrPhotoEditorAcademicEdition",
-        "DisplayName": "PolarrPhotoEditorAcademicEdition",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "flaregamesGmbH.RoyalRevolt",
-        "DisplayName": "flaregamesGmbH.RoyalRevolt",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Sidia.LiveWallpaper",
-        "DisplayName": "Sidia.LiveWallpaper",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SlingTV",
-        "DisplayName": "SlingTV",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SpotifyAB.SpotifyMusic",
-        "DisplayName": "SpotifyAB.SpotifyMusic",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "BytedancePte.Ltd.TikTok",
-        "DisplayName": "BytedancePte.Ltd.TikTok",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "TuneInRadio",
-        "DisplayName": "TuneInRadio",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "WinZipUniversal",
-        "DisplayName": "WinZipUniversal",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.BingSearch",
-        "DisplayName": "Microsoft.BingSearch",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.Edge",
-        "DisplayName": "Microsoft.Edge",
-        "Recommendation": "unsafe",
-        "RemovalMethod": "WinGet"
-    },
-    {
-        "AppId": "XPFFTQ037JWMHS",
-        "DisplayName": "XPFFTQ037JWMHS",
-        "Recommendation": "unsafe",
-        "RemovalMethod": "WinGet"
-    },
-    {
-        "AppId": "Microsoft.GamingApp",
-        "DisplayName": "Microsoft.GamingApp",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.GetHelp",
-        "DisplayName": "Microsoft.GetHelp",
-        "Recommendation": "unsafe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.M365Companions",
-        "DisplayName": "Microsoft.M365Companions",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.OneDrive",
-        "DisplayName": "Microsoft.OneDrive",
-        "Recommendation": "optional",
-        "RemovalMethod": "WinGet"
+        "RemovalMethod": "Appx",
+        "Aliases": [
+            "flaregamesGmbH.RoyalRevolt2",
+            "flaregamesGmbH.RoyalRevolt"
+        ],
+        "StoreId": "9WZDNCRFHW53"
     },
     {
         "AppId": "Microsoft.OutlookForWindows",
-        "DisplayName": "Microsoft.OutlookForWindows",
+        "DisplayName": "Outlook (new)",
+        "Description": "The new mail app of Windows",
         "Recommendation": "optional",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9NRX63209R7B"
     },
     {
-        "AppId": "Microsoft.People",
-        "DisplayName": "Microsoft.People",
-        "Recommendation": "safe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "MicrosoftCorporationII.Windows365",
-        "DisplayName": "MicrosoftCorporationII.Windows365",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.RemoteDesktop",
-        "DisplayName": "Microsoft.RemoteDesktop",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.StartExperiencesApp",
-        "DisplayName": "Microsoft.StartExperiencesApp",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.SurfaceHub",
-        "DisplayName": "Microsoft.SurfaceHub",
+        "AppId": "Microsoft.M365Companions",
+        "DisplayName": "Microsoft 365 Companions",
+        "Description": "Small helpers on the taskbar for Microsoft 365",
         "Recommendation": "optional",
         "RemovalMethod": "Appx"
     },
     {
         "AppId": "Microsoft.Whiteboard",
-        "DisplayName": "Microsoft.Whiteboard",
+        "DisplayName": "Microsoft Whiteboard",
+        "Description": "Shared drawing board",
         "Recommendation": "optional",
-        "RemovalMethod": "Appx"
+        "RemovalMethod": "Appx",
+        "StoreId": "9MSPC6MP8FM4"
     },
     {
-        "AppId": "Microsoft.windowscommunicationsapps",
-        "DisplayName": "Microsoft.windowscommunicationsapps",
+        "AppId": "Microsoft.RemoteDesktop",
+        "DisplayName": "Microsoft Remote Desktop",
+        "Description": "Connects to other PCs",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ3PS"
+    },
+    {
+        "AppId": "MicrosoftCorporationII.Windows365",
+        "DisplayName": "Windows App",
+        "Description": "Connects to cloud PCs",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9N1F85V9T8BN"
+    },
+    {
+        "AppId": "Microsoft.SurfaceHub",
+        "DisplayName": "Surface",
+        "Description": "Settings of Surface devices",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJB8P"
+    },
+    {
+        "AppId": "Microsoft.YourPhone",
+        "DisplayName": "Phone Link",
+        "Description": "Messages, calls and photos of your phone",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NMPJ99VJBWV"
+    },
+    {
+        "AppId": "MicrosoftWindows.Client.WebExperience",
+        "DisplayName": "Windows Web Experience Pack",
+        "Description": "Runs the Widgets",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9MSSGKG348SP"
+    },
+    {
+        "AppId": "Microsoft.WidgetsPlatformRuntime",
+        "DisplayName": "Widgets Platform Runtime",
+        "Description": "Lets apps offer widgets",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9N3RK8ZV2ZR8"
+    },
+    {
+        "AppId": "Microsoft.GamingApp",
+        "DisplayName": "Xbox",
+        "Description": "Game Pass and PC games",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9MV0B5HZVK9Z"
+    },
+    {
+        "AppId": "Microsoft.XboxGamingOverlay",
+        "DisplayName": "Xbox Game Bar",
+        "Description": "Recording and overlay in games",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NZKPSTSNW4P"
+    },
+    {
+        "AppId": "Microsoft.XboxGameOverlay",
+        "DisplayName": "Xbox Game Bar Plugin",
+        "Description": "Part of the older Game Bar",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH537C2"
+    },
+    {
+        "AppId": "Microsoft.XboxIdentityProvider",
+        "DisplayName": "Xbox Identity Provider",
+        "Description": "Signs you in to Xbox games",
+        "Recommendation": "unsafe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRD1HKW"
+    },
+    {
+        "AppId": "Microsoft.Xbox.TCUI",
+        "DisplayName": "Xbox Live in-game experience",
+        "Description": "Friends and invitations in Xbox games",
+        "Recommendation": "unsafe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NKNC0LD5NN6"
+    },
+    {
+        "AppId": "Microsoft.XboxSpeechToTextOverlay",
+        "DisplayName": "Xbox Speech Overlay",
+        "Description": "Turns speech in game chats into text",
+        "Recommendation": "unsafe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9P086NHDNB9W"
+    },
+    {
+        "AppId": "9426MICRO-STARINTERNATION.MSICenter",
+        "DisplayName": "MSI Center",
+        "Description": "Tool of MSI",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NVMNJCR03XV"
+    },
+    {
+        "AppId": "AD2F1837.HPAIExperienceCenter",
+        "DisplayName": "HP AI Experience Center",
+        "Description": "Advert for HP AI features",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NX5372PR99P"
+    },
+    {
+        "AppId": "AD2F1837.HPConnectedMusic",
+        "DisplayName": "HP Connected Music",
+        "Description": "Music offers of HP",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHWKF"
+    },
+    {
+        "AppId": "AD2F1837.HPConnectedPhotopoweredbySnapfish",
+        "DisplayName": "HP Connected Photo (Snapfish)",
+        "Description": "Photo print offers",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHWLF"
+    },
+    {
+        "AppId": "AD2F1837.HPDesktopSupportUtilities",
+        "DisplayName": "HP Desktop Support Utilities",
+        "Description": "Tool of HP",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PHBC65ZG12V"
+    },
+    {
+        "AppId": "AD2F1837.HPEasyClean",
+        "DisplayName": "HP Easy Clean",
+        "Description": "Locks keys while you clean",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9MTXCHS4NCKC"
+    },
+    {
+        "AppId": "AD2F1837.HPFileViewer",
+        "DisplayName": "HP File Viewer",
+        "Description": "File viewer of HP",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHWL4"
+    },
+    {
+        "AppId": "AD2F1837.HPJumpStarts",
+        "DisplayName": "HP JumpStarts",
+        "Description": "First-run tour of HP",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PD3LSQVHTFN"
+    },
+    {
+        "AppId": "AD2F1837.HPPCHardwareDiagnosticsWindows",
+        "DisplayName": "HP PC Hardware Diagnostics",
+        "Description": "Tool of HP",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9P4PNDG7L782"
+    },
+    {
+        "AppId": "AD2F1837.HPPowerManager",
+        "DisplayName": "HP Power Manager",
+        "Description": "Tool of HP",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9MXDW8SJ7H09"
+    },
+    {
+        "AppId": "AD2F1837.HPPrivacySettings",
+        "DisplayName": "HP PC Privacy Settings",
+        "Description": "Tool of HP",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PBDPVGF6TV3"
+    },
+    {
+        "AppId": "AD2F1837.HPQuickDrop",
+        "DisplayName": "HP QuickDrop",
+        "Description": "Sends files between phone and PC",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PCZPR0BVQQL"
+    },
+    {
+        "AppId": "AD2F1837.HPRegistration",
+        "DisplayName": "HP Registration",
+        "Description": "Asks you to register the PC",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFHWL2"
+    },
+    {
+        "AppId": "AD2F1837.HPSupportAssistant",
+        "DisplayName": "HP Support Assistant",
+        "Description": "Tool of HP",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRDRBFB"
+    },
+    {
+        "AppId": "AD2F1837.HPSystemInformation",
+        "DisplayName": "HP System Information",
+        "Description": "Shows the model and serial number",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9MTKLT3PWWN1"
+    },
+    {
+        "AppId": "AD2F1837.HPWelcome",
+        "DisplayName": "HP Welcome",
+        "Description": "First-run page of HP",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NBLGGH1HXCT"
+    },
+    {
+        "AppId": "AD2F1837.HPWorkWell",
+        "DisplayName": "HP WorkWell",
+        "Description": "Break reminders of HP",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9P1VXVQX0Z0H"
+    },
+    {
+        "AppId": "AD2F1837.OMENCommandCenter",
+        "DisplayName": "OMEN Gaming Hub",
+        "Description": "Tool of HP",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9NQDW009T0T5"
+    },
+    {
+        "AppId": "AD2F1837.myHP",
+        "DisplayName": "myHP",
+        "Description": "Tool of HP",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9N9PHDT62W94"
+    },
+    {
+        "AppId": "B9ECED6F.Glidex",
+        "DisplayName": "ASUS GlideX",
+        "Description": "Shows the PC screen on other devices",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PLH2SV1DVK5"
+    },
+    {
+        "AppId": "B9ECED6F.ScreenPadMaster",
+        "DisplayName": "ScreenXpert",
+        "Description": "Tool of ASUS",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9N5RFFGFHHP6"
+    },
+    {
+        "AppId": "DellInc.DellDigitalDelivery",
+        "DisplayName": "Dell Digital Delivery",
+        "Description": "Tool of Dell",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9PPRLNT023WC"
+    },
+    {
+        "AppId": "DellInc.DellSupportAssistforPCs",
+        "DisplayName": "Dell SupportAssist for PCs",
+        "Description": "Tool of Dell",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9N4CGR6R7PT1"
+    },
+    {
+        "AppId": "E046963F.LenovoCompanion",
+        "DisplayName": "Lenovo Vantage",
+        "Description": "Tool of Lenovo",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx",
+        "StoreId": "9WZDNCRFJ4MV"
+    },
+    {
+        "AppId": "Microsoft.Copilot",
+        "DisplayName": "Microsoft Copilot",
+        "Description": "AI assistant of Microsoft",
+        "Recommendation": "Optional",
+        "RemovalMethod": "HybridAppxAndWinGet",
+        "Aliases": [
+            "Microsoft.Copilot",
+            "XP9CXNGPPJ97XX",
+            "Microsoft.Windows.Ai.Copilot.Provider",
+            "Microsoft.Windows.Copilot"
+        ],
+        "StoreId": "9NHT9RB2F4HD"
+    },
+    {
+        "AppId": "Microsoft.OneDrive",
+        "DisplayName": "Microsoft OneDrive",
+        "Description": "Cloud storage; files that are only online stay in the cloud",
+        "Recommendation": "Optional",
+        "RemovalMethod": "HybridOneDrive",
+        "Aliases": [
+            "Microsoft.OneDrive",
+            "Microsoft.OneDriveSync"
+        ]
+    },
+    {
+        "AppId": "DellInc.PartnerPromo",
+        "DisplayName": "Dell Partner Promo",
+        "Description": "Offers of Dell partners",
         "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
-        "AppId": "Microsoft.Xbox.TCUI",
-        "DisplayName": "Microsoft.Xbox.TCUI",
-        "Recommendation": "unsafe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.XboxGameOverlay",
-        "DisplayName": "Microsoft.XboxGameOverlay",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.XboxGamingOverlay",
-        "DisplayName": "Microsoft.XboxGamingOverlay",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.XboxIdentityProvider",
-        "DisplayName": "Microsoft.XboxIdentityProvider",
-        "Recommendation": "unsafe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.XboxSpeechToTextOverlay",
-        "DisplayName": "Microsoft.XboxSpeechToTextOverlay",
-        "Recommendation": "unsafe",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.YourPhone",
-        "DisplayName": "Microsoft.YourPhone",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "MicrosoftWindows.CrossDevice",
-        "DisplayName": "MicrosoftWindows.CrossDevice",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "MicrosoftWindows.Client.WebExperience",
-        "DisplayName": "MicrosoftWindows.Client.WebExperience",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "Microsoft.WidgetsPlatformRuntime",
-        "DisplayName": "Microsoft.WidgetsPlatformRuntime",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.OMENCommandCenter",
-        "DisplayName": "AD2F1837.OMENCommandCenter",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AcerIncorporated.AcerCareCenterS",
-        "DisplayName": "AcerIncorporated.AcerCareCenterS",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "B9ECED6F.Glidex",
-        "DisplayName": "B9ECED6F.Glidex",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCoLtd.SamsungQuickShare",
-        "DisplayName": "SAMSUNGELECTRONICSCoLtd.SamsungQuickShare",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "9426MICRO-STARINTERNATION.MSICenter",
-        "DisplayName": "9426MICRO-STARINTERNATION.MSICenter",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCO.LTD.PCGallery",
-        "DisplayName": "SAMSUNGELECTRONICSCO.LTD.PCGallery",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCoLtd.SamsungFlux",
-        "DisplayName": "SAMSUNGELECTRONICSCoLtd.SamsungFlux",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCoLtd.SamsungNotes",
-        "DisplayName": "SAMSUNGELECTRONICSCoLtd.SamsungNotes",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "B9ECED6F.ScreenPadMaster",
-        "DisplayName": "B9ECED6F.ScreenPadMaster",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCO.LTD.SamsungStudio",
-        "DisplayName": "SAMSUNGELECTRONICSCO.LTD.SamsungStudio",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCO.LTD.SamsungScreenRecording",
-        "DisplayName": "SAMSUNGELECTRONICSCO.LTD.SamsungScreenRecording",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCO.LTD.Bixby",
-        "DisplayName": "SAMSUNGELECTRONICSCO.LTD.Bixby",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCO.LTD.SamsungWelcome",
-        "DisplayName": "SAMSUNGELECTRONICSCO.LTD.SamsungWelcome",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCO.LTD.SmartThingsWindows",
-        "DisplayName": "SAMSUNGELECTRONICSCO.LTD.SmartThingsWindows",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCoLtd.MultiControl",
-        "DisplayName": "SAMSUNGELECTRONICSCoLtd.MultiControl",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCoLtd.SecondScreen",
-        "DisplayName": "SAMSUNGELECTRONICSCoLtd.SecondScreen",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "SAMSUNGELECTRONICSCO.LTD.PENUP",
-        "DisplayName": "SAMSUNGELECTRONICSCO.LTD.PENUP",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "9426MICRO-STARINTERNATION.BusinessCenter",
-        "DisplayName": "9426MICRO-STARINTERNATION.BusinessCenter",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AcerIncorporated.AcerRegistration",
-        "DisplayName": "AcerIncorporated.AcerRegistration",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "E0469640.SmartAppearance",
-        "DisplayName": "E0469640.SmartAppearance",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "LGElectronics.LGMonitorApp",
-        "DisplayName": "LGElectronics.LGMonitorApp",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPAIExperienceCenter",
-        "DisplayName": "AD2F1837.HPAIExperienceCenter",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPConnectedMusic",
-        "DisplayName": "AD2F1837.HPConnectedMusic",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPConnectedPhotopoweredbySnapfish",
-        "DisplayName": "AD2F1837.HPConnectedPhotopoweredbySnapfish",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPDesktopSupportUtilities",
-        "DisplayName": "AD2F1837.HPDesktopSupportUtilities",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPEasyClean",
-        "DisplayName": "AD2F1837.HPEasyClean",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPFileViewer",
-        "DisplayName": "AD2F1837.HPFileViewer",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPJumpStarts",
-        "DisplayName": "AD2F1837.HPJumpStarts",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPPCHardwareDiagnosticsWindows",
-        "DisplayName": "AD2F1837.HPPCHardwareDiagnosticsWindows",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPPowerManager",
-        "DisplayName": "AD2F1837.HPPowerManager",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPPrivacySettings",
-        "DisplayName": "AD2F1837.HPPrivacySettings",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPQuickDrop",
-        "DisplayName": "AD2F1837.HPQuickDrop",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPQuickTouch",
-        "DisplayName": "AD2F1837.HPQuickTouch",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPRegistration",
-        "DisplayName": "AD2F1837.HPRegistration",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPSupportAssistant",
-        "DisplayName": "AD2F1837.HPSupportAssistant",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPSureShieldAI",
-        "DisplayName": "AD2F1837.HPSureShieldAI",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPSystemInformation",
-        "DisplayName": "AD2F1837.HPSystemInformation",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPWelcome",
-        "DisplayName": "AD2F1837.HPWelcome",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.HPWorkWell",
-        "DisplayName": "AD2F1837.HPWorkWell",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "AD2F1837.myHP",
-        "DisplayName": "AD2F1837.myHP",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "E046963F.LenovoCompanion",
-        "DisplayName": "E046963F.LenovoCompanion",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "LenovoCompanyLimited.LenovoVantageService",
-        "DisplayName": "LenovoCompanyLimited.LenovoVantageService",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "DellInc.DellSupportAssistforPCs",
-        "DisplayName": "DellInc.DellSupportAssistforPCs",
-        "Recommendation": "optional",
-        "RemovalMethod": "Appx"
-    },
-    {
-        "AppId": "DellInc.DellDigitalDelivery",
-        "DisplayName": "DellInc.DellDigitalDelivery",
-        "Recommendation": "optional",
+        "AppId": "DellInc.DellCustomerConnect",
+        "DisplayName": "Dell Customer Connect",
+        "Description": "Surveys and notices of Dell",
+        "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
         "AppId": "DellInc.DellMobileConnect",
-        "DisplayName": "DellInc.DellMobileConnect",
-        "Recommendation": "optional",
+        "DisplayName": "Dell Mobile Connect",
+        "Description": "Old phone link of Dell",
+        "Recommendation": "safe",
         "RemovalMethod": "Appx"
     },
     {
-        "AppId": "Microsoft.Copilot",
-        "Aliases": ["Microsoft.Copilot", "XP9CXNGPPJ97XX", "Microsoft.Windows.Ai.Copilot.Provider"],
-        "DisplayName": "Microsoft.Copilot",
-        "Recommendation": "Optional",
-        "RemovalMethod": "HybridAppxAndWinGet"
+        "AppId": "AcerIncorporated.AcerRegistration",
+        "DisplayName": "Acer Registration",
+        "Description": "Asks you to register the PC",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
     },
     {
-        "AppId": "Microsoft.OneDrive",
-        "Aliases": ["Microsoft.OneDrive", "Microsoft.OneDriveSync"],
-        "DisplayName": "Microsoft.OneDrive",
-        "Recommendation": "Optional",
-        "RemovalMethod": "HybridOneDrive"
+        "AppId": "AcerIncorporated.AcerCollectionS",
+        "DisplayName": "Acer Collection",
+        "Description": "App offers of Acer",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
+    },
+    {
+        "AppId": "SAMSUNGELECTRONICSCO.LTD.SamsungWelcome",
+        "DisplayName": "Samsung Welcome",
+        "Description": "First-run page of Samsung",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
+    },
+    {
+        "AppId": "SAMSUNGELECTRONICSCO.LTD.Bixby",
+        "DisplayName": "Bixby",
+        "Description": "Voice assistant of Samsung",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
+    },
+    {
+        "AppId": "SAMSUNGELECTRONICSCO.LTD.PENUP",
+        "DisplayName": "PENUP",
+        "Description": "Drawing community of Samsung",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
+    },
+    {
+        "AppId": "C27EB4BA.DropboxOEM",
+        "DisplayName": "Dropbox promotion",
+        "Description": "Dropbox offer of the PC maker",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
+    },
+    {
+        "AppId": "WildTangentGames.63435CFB65F55",
+        "DisplayName": "WildTangent Games",
+        "Description": "Trial games of the PC maker",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
+    },
+    {
+        "AppId": "PricelinePartnerNetwork.Booking.comEMEABigsavingsonhot",
+        "DisplayName": "Booking.com",
+        "Description": "Hotel offers",
+        "Recommendation": "safe",
+        "RemovalMethod": "Appx"
+    },
+    {
+        "AppId": "5A894077.McAfeeSecurity",
+        "DisplayName": "McAfee Security",
+        "Description": "Antivirus trial",
+        "Recommendation": "optional",
+        "RemovalMethod": "Appx"
     }
 ]
