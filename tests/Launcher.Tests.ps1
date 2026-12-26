@@ -68,6 +68,7 @@ if ($PSScriptRoot) { exit 5 }
     }
 
     It "Rejects a misspelled switch instead of starting" {
+        $ErrorActionPreference = "Continue" # GitHub runs with "Stop", which turns the expected error text into a failure
         $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $copy "run.ps1") -Silent -DryRunn 2>$null
         ($output -join " ") | Should -Not -BeLike "*STUB*"
         $LASTEXITCODE | Should -Not -Be 0
