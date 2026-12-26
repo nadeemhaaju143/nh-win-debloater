@@ -9,7 +9,7 @@ The project follows a **progressive semantic minor versioning format**:
 
 ---
 
-## [Unreleased]
+## [1.5.0] - 2026-12-26
 
 ### App removal
 - Removed apps are now checked after the removal. A failed removal is shown as failed with the reason, no longer as "not found".
