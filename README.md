@@ -39,8 +39,6 @@ Measured with `v1.0.0` to `v1.2.0` on one clean Windows 11 Enterprise (x64) test
 | **Active Running Services** | **137** | **131** | **123** | **122** | **-1 services** | **-15 services** |
 | **Running Background Processes** | **276** | **260** | **244** | **240** | **-4 processes** | **-36 background tasks** |
 
-> Complete benchmark breakdowns and hardware configuration notes are available in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
-
 ---
 
 ## User Interface & Experience
